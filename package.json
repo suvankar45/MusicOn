@@ -8,17 +8,16 @@
     "android": "expo run:android",
     "doctor": "expo-doctor"
   },
-  ""expo-av": "~14.0.7",
-"expo-file-system": "~17.0.1",
-"@react-native-async-storage/async-storage": "1.23.1",
-"@expo/vector-icons": "^14.0.2"
-  ": {
+  "dependencies": {
     "expo": "~58.0.0",
     "expo-status-bar": "~3.0.0",
     "expo-audio": "~58.0.12",
+    "expo-av": "*",
+    "expo-file-system": "*",
     "react": "19.3.0",
     "react-native": "0.88.1",
     "@react-native-async-storage/async-storage": "2.2.0",
+    "@expo/vector-icons": "*",
     "lucide-react-native": "^0.468.0",
     "react-native-svg": "15.15.1"
   },
