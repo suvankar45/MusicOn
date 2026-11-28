@@ -12,14 +12,12 @@
     "expo": "~58.0.0",
     "expo-status-bar": "~3.0.0",
     "expo-audio": "~58.0.12",
-    "expo-av": "*",
-    "expo-file-system": "*",
+    "expo-av": "~58.0.0",
+    "expo-file-system": "~58.0.0",
     "react": "19.3.0",
     "react-native": "0.88.1",
     "@react-native-async-storage/async-storage": "2.2.0",
-    "@expo/vector-icons": "*",
-    "lucide-react-native": "^0.468.0",
-    "react-native-svg": "15.15.1"
+    "@expo/vector-icons": "^15.0.0"
   },
   "devDependencies": {
     "@types/react": "~19.3.0",
