@@ -11,6 +11,7 @@ import {
   SafeAreaView,
   Alert,
   StatusBar,
+  Platform,
 } from 'react-native';
 import { useAudioPlayer, useAudioPlayerStatus, setAudioModeAsync } from 'expo-audio';
 import * as FileSystem from 'expo-file-system/legacy';
@@ -26,7 +27,11 @@ interface Song {
   localUri?: string;
 }
 
-const API_BASE = 'https://saavn.dev/api';
+const SAAVN_MIRRORS = [
+  'https://saavn.dev/api',
+  'https://jiosaavn-api-privatecvc2.vercel.app',
+  'https://saavn.sumit.co/api',
+];
 
 export default function App() {
   const [activeTab, setActiveTab] = useState<'explore' | 'playlist' | 'downloads'>('explore');
@@ -48,7 +53,7 @@ export default function App() {
       shouldPlayInBackground: true,
     }).catch(() => {});
     loadSavedData();
-    fetchSongs('Trending Hindi Bengali English');
+    fetchSongs('Arijit Singh');
   }, []);
 
   const loadSavedData = async () => {
@@ -66,36 +71,85 @@ export default function App() {
     }
   };
 
+  const fetchFromSaavnMirrors = async (query: string): Promise<Song[]> => {
+    for (const baseUrl of SAAVN_MIRRORS) {
+      try {
+        const res = await fetch(
+          `${baseUrl}/search/songs?query=${encodeURIComponent(query)}&limit=25`
+        );
+        if (!res.ok) continue;
+        const json = await res.json();
+        const results = json?.data?.results || json?.results || [];
+        if (Array.isArray(results) && results.length > 0) {
+          const mapped: Song[] = results.map((item: any) => {
+            const downloadUrls = item.downloadUrl || [];
+            const bestAudio =
+              downloadUrls.find((d: any) => d.quality === '320kbps')?.url ||
+              downloadUrls[downloadUrls.length - 1]?.url ||
+              '';
+            const images = item.image || [];
+            const bestImg =
+              images[images.length - 1]?.url || 'https://via.placeholder.com/150';
+
+            return {
+              id: String(item.id),
+              title: String(item.name || item.title || 'Unknown')
+                .replace(/&quot;/g, '"')
+                .replace(/&amp;/g, '&'),
+              artist:
+                item.artists?.primary?.map((a: any) => a.name).join(', ') ||
+                item.primaryArtists ||
+                'Unknown Artist',
+              image: bestImg,
+              url: bestAudio,
+            };
+          });
+          const valid = mapped.filter((s) => s.url !== '');
+          if (valid.length > 0) return valid;
+        }
+      } catch (e) {
+        // Try next mirror
+      }
+    }
+    return [];
+  };
+
+  const fetchFromAudius = async (query: string): Promise<Song[]> => {
+    try {
+      const res = await fetch(
+        `https://discoveryprovider.audius.co/v1/tracks/search?query=${encodeURIComponent(
+          query
+        )}&app_name=MusicOn`
+      );
+      const json = await res.json();
+      if (Array.isArray(json?.data) && json.data.length > 0) {
+        return json.data.slice(0, 25).map((track: any) => ({
+          id: `aud_${track.id}`,
+          title: track.title || 'Unknown Track',
+          artist: track.user?.name || 'Unknown Artist',
+          image: track.artwork?.['480x480'] || 'https://via.placeholder.com/150',
+          url: `https://discoveryprovider.audius.co/v1/tracks/${track.id}/stream?app_name=MusicOn`,
+        }));
+      }
+    } catch (e) {
+      // Fallback failed
+    }
+    return [];
+  };
+
   const fetchSongs = async (query: string) => {
     if (!query.trim()) {
       return;
     }
     setLoading(true);
     try {
-      const res = await fetch(`${API_BASE}/search/songs?query=${encodeURIComponent(query)}&limit=25`);
-      const json = await res.json();
-      if (json.success && json.data?.results) {
-        const formatted: Song[] = json.data.results.map((item: any) => {
-          const downloadUrls = item.downloadUrl || [];
-          const bestAudio =
-            downloadUrls.find((d: any) => d.quality === '320kbps')?.url ||
-            downloadUrls[downloadUrls.length - 1]?.url ||
-            '';
-          const images = item.image || [];
-          const bestImg = images[images.length - 1]?.url || 'https://via.placeholder.com/150';
-
-          return {
-            id: item.id,
-            title: item.name.replace(/&quot;/g, '"').replace(/&amp;/g, '&'),
-            artist: item.artists?.primary?.map((a: any) => a.name).join(', ') || 'Unknown Artist',
-            image: bestImg,
-            url: bestAudio,
-          };
-        });
-        setSongs(formatted.filter((s) => s.url !== ''));
+      let fetched = await fetchFromSaavnMirrors(query);
+      if (fetched.length === 0) {
+        fetched = await fetchFromAudius(query);
       }
+      setSongs(fetched);
     } catch (error) {
-      Alert.alert('Network Error', 'Online theke gan load kora jacche na.');
+      Alert.alert('Network Error', 'Internet connection check korun.');
     } finally {
       setLoading(false);
     }
@@ -109,7 +163,7 @@ export default function App() {
       setAudioSource(sourceUri);
       setTimeout(() => {
         player.play();
-      }, 150);
+      }, 200);
     } catch (error) {
       Alert.alert('Playback Error', 'Gan-ti play kora jacche na.');
     }
@@ -142,7 +196,7 @@ export default function App() {
     }
     try {
       setDownloadingIds((prev) => [...prev, song.id]);
-      const fileUri = `${FileSystem.documentDirectory}${song.id}.m4a`;
+      const fileUri = `${FileSystem.documentDirectory}${song.id}.mp3`;
       const downloadRes = await FileSystem.downloadAsync(song.url, fileUri);
 
       const offlineSong: Song = { ...song, localUri: downloadRes.uri };
@@ -335,8 +389,12 @@ export default function App() {
 }
 
 const styles = StyleSheet.create({
-  container: { flex: 1, backgroundColor: '#121212' },
-  header: { paddingHorizontal: 16, paddingTop: 12, paddingBottom: 8 },
+  container: {
+    flex: 1,
+    backgroundColor: '#121212',
+    paddingTop: Platform.OS === 'android' ? (StatusBar.currentHeight || 28) + 6 : 0,
+  },
+  header: { paddingHorizontal: 16, paddingTop: 6, paddingBottom: 8 },
   headerTitle: { color: '#1DB954', fontSize: 26, fontWeight: 'bold' },
   headerSub: { color: '#B3B3B3', fontSize: 12 },
   searchContainer: {
@@ -374,5 +432,31 @@ const styles = StyleSheet.create({
   albumArt: { width: 52, height: 52, borderRadius: 6, backgroundColor: '#333' },
   songInfo: { flex: 1, marginLeft: 12 },
   songTitle: { color: '#FFF', fontSize: 15, fontWeight: '600' },
-  songArtist: { color: '#B3B3B3', fontSize: 13, marginTop:
-    
+  songArtist: { color: '#B3B3B3', fontSize: 13, marginTop: 2 },
+  actionButtons: { flexDirection: 'row', alignItems: 'center' },
+  iconBtn: { padding: 6, marginLeft: 4 },
+  emptyText: { color: '#888', textAlign: 'center', marginTop: 40, paddingHorizontal: 20 },
+  miniPlayer: {
+    position: 'absolute',
+    bottom: 12,
+    left: 12,
+    right: 12,
+    backgroundColor: '#282828',
+    borderRadius: 12,
+    padding: 10,
+    flexDirection: 'row',
+    alignItems: 'center',
+    elevation: 8,
+  },
+  miniArt: { width: 44, height: 44, borderRadius: 6 },
+  miniTitle: { color: '#FFF', fontWeight: 'bold', fontSize: 14 },
+  miniArtist: { color: '#B3B3B3', fontSize: 12 },
+  playPauseBtn: {
+    backgroundColor: '#1DB954',
+    width: 42,
+    height: 42,
+    borderRadius: 21,
+    justifyContent: 'center',
+    alignItems: 'center',
+  },
+});
