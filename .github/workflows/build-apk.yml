@@ -29,8 +29,10 @@ jobs:
       - name: Accept Android Licenses
         run: yes | $ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager --licenses || true
 
-      - name: Install Dependencies
-        run: npm install --legacy-peer-deps
+      - name: Install Compatible Expo Dependencies
+        run: |
+          npm install --legacy-peer-deps
+          npx expo install expo-av expo-file-system @expo/vector-icons
 
       - name: Generate Android Native Project
         run: npx expo prebuild --platform android --clean
