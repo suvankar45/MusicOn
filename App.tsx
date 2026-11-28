@@ -37,7 +37,6 @@ export default function App() {
   const [loading, setLoading] = useState(false);
   const [downloadingIds, setDownloadingIds] = useState<string[]>([]);
 
-  // Audio Player States (Expo SDK 58 expo-audio)
   const [currentSong, setCurrentSong] = useState<Song | null>(null);
   const [audioSource, setAudioSource] = useState<string | null>(null);
   const player = useAudioPlayer(audioSource);
@@ -56,15 +55,21 @@ export default function App() {
     try {
       const savedPlaylist = await AsyncStorage.getItem('@musicon_playlist');
       const savedDownloads = await AsyncStorage.getItem('@musicon_downloads');
-      if (savedPlaylist) setPlaylist(JSON.parse(savedPlaylist));
-      if (savedDownloads) setDownloads(JSON.parse(savedDownloads));
+      if (savedPlaylist) {
+        setPlaylist(JSON.parse(savedPlaylist));
+      }
+      if (savedDownloads) {
+        setDownloads(JSON.parse(savedDownloads));
+      }
     } catch (e) {
       console.error('Failed to load local storage', e);
     }
   };
 
   const fetchSongs = async (query: string) => {
-    if (!query.trim()) return;
+    if (!query.trim()) {
+      return;
+    }
     setLoading(true);
     try {
       const res = await fetch(`${API_BASE}/search/songs?query=${encodeURIComponent(query)}&limit=25`);
@@ -111,7 +116,9 @@ export default function App() {
   };
 
   const togglePlayPause = () => {
-    if (!currentSong) return;
+    if (!currentSong) {
+      return;
+    }
     if (status.playing) {
       player.pause();
     } else {
@@ -164,8 +171,12 @@ export default function App() {
   };
 
   const getDisplayedData = () => {
-    if (activeTab === 'playlist') return playlist;
-    if (activeTab === 'downloads') return downloads;
+    if (activeTab === 'playlist') {
+      return playlist;
+    }
+    if (activeTab === 'downloads') {
+      return downloads;
+    }
     return songs;
   };
 
@@ -363,31 +374,5 @@ const styles = StyleSheet.create({
   albumArt: { width: 52, height: 52, borderRadius: 6, backgroundColor: '#333' },
   songInfo: { flex: 1, marginLeft: 12 },
   songTitle: { color: '#FFF', fontSize: 15, fontWeight: '600' },
-  songArtist: { color: '#B3B3B3', fontSize: 13, marginTop: 2 },
-  actionButtons: { flexDirection: 'row', alignItems: 'center' },
-  iconBtn: { padding: 6, marginLeft: 4 },
-  emptyText: { color: '#888', textAlign: 'center', marginTop: 40, paddingHorizontal: 20 },
-  miniPlayer: {
-    position: 'absolute',
-    bottom: 12,
-    left: 12,
-    right: 12,
-    backgroundColor: '#282828',
-    borderRadius: 12,
-    padding: 10,
-    flexDirection: 'row',
-    alignItems: 'center',
-    elevation: 8,
-  },
-  miniArt: { width: 44, height: 44, borderRadius: 6 },
-  miniTitle: { color: '#FFF', fontWeight: 'bold', fontSize: 14 },
-  miniArtist: { color: '#B3B3B3', fontSize: 12 },
-  playPauseBtn: {
-    backgroundColor: '#1DB954',
-    width: 42,
-    height: 42,
-    borderRadius: 21,
-    justifyContent: 'center',
-    alignItems: 'center',
-  },
-});
+  songArtist: { color: '#B3B3B3', fontSize: 13, marginTop:
+    
