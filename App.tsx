@@ -6,7 +6,8 @@ import AsyncStorage from '@react-native-async-storage/async-storage';
 import { Ionicons } from '@expo/vector-icons';
 import { styles } from './styles';
 import { AppModals } from './Modals';
-import { Song, AlbumItem, CustomPlaylist, searchTracksAPI, searchAlbumsAPI, fetchAlbumSongs, getSearchSuggestions, fetchSongLyrics, fetchSpotifyPlaylistTracks } from './api';
+import { Song, AlbumItem, CustomPlaylist, searchTracksAPI, fetchAlbumSongs, getSearchSuggestions, fetchSongLyrics, fetchSpotifyPlaylistTracks } from './api';
+import { fetchCategoryData } from './feeds';
 import { HomeTab, SearchTab, LibraryTab, DownloadsTab, ProfileTab } from './Screens';
 
 export default function App() {
@@ -21,6 +22,8 @@ export default function App() {
   const [likedSongs, setLikedSongs] = useState<Song[]>([]);
   const [historySongs, setHistorySongs] = useState<Song[]>([]);
   const [customPlaylists, setCustomPlaylists] = useState<CustomPlaylist[]>([]);
+  const [syncedUrls, setSyncedUrls] = useState<string[]>([]);
+  const [isAutoSyncing, setIsAutoSyncing] = useState(false);
   const [downloads, setDownloads] = useState<Song[]>([]);
   const [loading, setLoading] = useState(false);
   const [downloadingIds, setDownloadingIds] = useState<string[]>([]);
@@ -76,6 +79,28 @@ export default function App() {
     return () => clearTimeout(timer);
   }, [sleepMinutes]);
 
+  const runAutoSync = async (urlsToSync: string[], existingPlaylists: CustomPlaylist[]) => {
+    if (urlsToSync.length === 0) return;
+    setIsAutoSyncing(true);
+    try {
+      let updatedList = [...existingPlaylists];
+      for (const url of urlsToSync) {
+        const freshPl = await fetchSpotifyPlaylistTracks(url, () => {});
+        const matchIdx = updatedList.findIndex((p) => p.name === freshPl.name);
+        if (matchIdx >= 0) {
+          const merged = [...updatedList[matchIdx].songs];
+          freshPl.songs.forEach((s) => { if (!merged.some((m) => m.id === s.id)) merged.push(s); });
+          updatedList[matchIdx] = { ...updatedList[matchIdx], songs: merged, cover: freshPl.cover };
+        } else {
+          updatedList = [freshPl, ...updatedList];
+        }
+      }
+      setCustomPlaylists(updatedList);
+      await AsyncStorage.setItem('@musicon_playlists', JSON.stringify(updatedList));
+    } catch (e) {}
+    setIsAutoSyncing(false);
+  };
+
   useEffect(() => {
     setAudioModeAsync({ playsInSilentMode: true, shouldPlayInBackground: true }).catch(() => {});
     (async () => {
@@ -84,10 +109,15 @@ export default function App() {
         const d = await AsyncStorage.getItem('@musicon_downloads');
         const p = await AsyncStorage.getItem('@musicon_playlists');
         const h = await AsyncStorage.getItem('@musicon_history');
+        const u = await AsyncStorage.getItem('@musicon_sync_urls');
+        const parsedP = p ? JSON.parse(p) : [];
+        const parsedU = u ? JSON.parse(u) : [];
         if (l) setLikedSongs(JSON.parse(l));
         if (d) setDownloads(JSON.parse(d));
-        if (p) setCustomPlaylists(JSON.parse(p));
+        if (p) setCustomPlaylists(parsedP);
         if (h) setHistorySongs(JSON.parse(h));
+        if (u) setSyncedUrls(parsedU);
+        if (parsedU.length > 0) runAutoSync(parsedU, parsedP);
       } catch (e) {}
     })();
     loadCategoryFeed('All');
@@ -95,66 +125,17 @@ export default function App() {
 
   useEffect(() => {
     if (!searchQuery.trim()) { setSuggestions([]); return; }
-    const t = setTimeout(async () => {
-      const sugg = await getSearchSuggestions(searchQuery);
-      setSuggestions(sugg);
-    }, 300);
+    const t = setTimeout(async () => { setSuggestions(await getSearchSuggestions(searchQuery)); }, 300);
     return () => clearTimeout(t);
   }, [searchQuery]);
 
   const loadCategoryFeed = async (cat: string) => {
     setHomeCategory(cat);
     setLoading(true);
-    const albumQueries: Record<string, { title: string; query: string }[]> = {
-      All: [
-        { title: 'New Releases & Upcoming Albums (Hindi)', query: 'New Hindi Movie Albums 2026' },
-        { title: 'New Bengali & South Albums', query: 'Latest Bengali Tamil Movie Albums 2026' },
-      ],
-      Hindi: [{ title: 'Latest & Upcoming Hindi Movie Albums', query: 'New Bollywood Movie Albums 2026' }],
-      Bengali: [{ title: 'Latest & Upcoming Bengali Albums', query: 'New Bengali Movie Albums' }],
-      English: [{ title: 'New Global English Albums', query: 'New English Pop Albums 2026' }],
-      Punjabi: [{ title: 'New Punjabi & Pakistani Albums', query: 'Latest Punjabi Albums 2026' }],
-      South: [{ title: 'Latest South Movie Albums', query: 'New Tamil Telugu Movie Albums 2026' }],
-      Bihari: [{ title: 'New Bhojpuri & Bihari Albums', query: 'Latest Bhojpuri Albums 2026' }],
-      'Old Classics': [{ title: 'Golden Era Evergreen Movie Albums', query: 'Kishore Kumar Lata Old Movie Albums' }],
-      Phonk: [{ title: 'Trending Phonk & Drift Albums', query: 'Brazilian Phonk Album' }],
-    };
-
-    const songConfigs: Record<string, { title: string; query: string; limit: number }[]> = {
-      All: [
-        { title: 'Top 50 Global & India Trending', query: 'Top 50 India Hits 2026', limit: 25 },
-        { title: 'New & Upcoming Releases (All Languages)', query: 'New Release Songs Hindi Bengali English 2026', limit: 20 },
-        { title: 'Latest Hindi & Bollywood Hits', query: 'Latest Bollywood Hindi Hits', limit: 15 },
-        { title: 'Golden Era Old Classics (All Languages)', query: 'Kishore Kumar Lata Hemanta Old Classics', limit: 15 },
-        { title: 'Latest Bengali Hits', query: 'Latest Bengali Songs Arijit Anupam', limit: 15 },
-        { title: 'Punjabi & Pakistani Chartbusters', query: 'Latest Punjabi Pakistani Coke Studio Hits', limit: 15 },
-        { title: 'South Indian Hits (Tamil & Telugu)', query: 'Latest Tamil Telugu Anirudh Hits', limit: 15 },
-        { title: 'Bihari & Bhojpuri Trending', query: 'Latest Bhojpuri Bihari Hit Songs', limit: 15 },
-        { title: 'Trending Phonk & Bass', query: 'Brazilian Phonk Drift Bass', limit: 15 },
-      ],
-      'Old Classics': [
-        { title: 'Hindi Golden Era (Kishore, Lata, Rafi)', query: 'Kishore Kumar Lata Mohammed Rafi Old Hits', limit: 25 },
-        { title: 'Bengali Swarnajug (Hemanta, Manna Dey)', query: 'Hemanta Mukherjee Manna Dey Old Classics', limit: 25 },
-        { title: 'English 70s, 80s & 90s Retro Classics', query: '80s 90s English Classic Hits', limit: 20 },
-      ],
-      Hindi: [{ title: 'Top 50 New & Trending Hindi', query: 'Latest Hindi Bollywood Hits 2026', limit: 30 }],
-      Bengali: [{ title: 'Top 50 New & Trending Bengali', query: 'Latest Bengali Hit Songs 2026', limit: 30 }],
-      English: [{ title: 'Top 50 New Global English', query: 'Top 50 Global English Hits 2026', limit: 30 }],
-      Punjabi: [{ title: 'Top 50 Punjabi & Pakistani', query: 'Latest Punjabi Diljit AP Dhillon Atif', limit: 30 }],
-      South: [{ title: 'Top 50 South (Tamil/Telugu/Malayalam)', query: 'Latest South Indian Hit Songs 2026', limit: 30 }],
-      Bihari: [{ title: 'Top 50 Bihari & Bhojpuri', query: 'Top Bhojpuri Bihari Trending Songs', limit: 30 }],
-      Phonk: [{ title: 'Trending Phonk & Gym Bass', query: 'Phonk Aggressive Drift Gym Mix', limit: 30 }],
-    };
-
-    const [loadedAlbums, loadedSongs] = await Promise.all([
-      Promise.all((albumQueries[cat] || albumQueries.All).map(async (a) => ({ title: a.title, albums: await searchAlbumsAPI(a.query, 10) }))),
-      Promise.all((songConfigs[cat] || songConfigs.All).map(async (s) => ({ title: s.title, songs: await searchTracksAPI(s.query, s.limit) }))),
-    ]);
-
-    setHomeAlbums(loadedAlbums.filter((a) => a.albums.length > 0));
-    const validSongs = loadedSongs.filter((s) => s.songs.length > 0);
-    setHomeSections(validSongs);
-    if (validSongs.length > 0) setQueue(validSongs[0].songs);
+    const data = await fetchCategoryData(cat);
+    setHomeAlbums(data.albums);
+    setHomeSections(data.sections);
+    if (data.sections.length > 0) setQueue(data.sections[0].songs);
     setLoading(false);
   };
 
@@ -183,7 +164,6 @@ export default function App() {
       setCurrentSong(song);
       player.replace(src);
       player.play();
-
       const updatedHist = [song, ...historySongs.filter((h) => h.id !== song.id)].slice(0, 40);
       setHistorySongs(updatedHist);
       AsyncStorage.setItem('@musicon_history', JSON.stringify(updatedHist)).catch(() => {});
@@ -211,49 +191,29 @@ export default function App() {
   };
 
   const skipBy = (delta: number) => seekToPosition((status.currentTime || 0) + delta);
-
-  const togglePlayPause = () => {
-    if (!currentSong) return;
-    try { status.playing ? player.pause() : player.play(); } catch (e) {}
-  };
-
-  const playNext = () => {
-    if (!currentSong || queue.length === 0) return;
-    const idx = queue.findIndex((s) => s.id === currentSong.id);
-    playSong(queue[isShuffle ? Math.floor(Math.random() * queue.length) : (idx + 1) % queue.length]);
-  };
-
+  const togglePlayPause = () => { if (currentSong) try { status.playing ? player.pause() : player.play(); } catch (e) {} };
+  const playNext = () => { if (currentSong && queue.length) playSong(queue[isShuffle ? Math.floor(Math.random() * queue.length) : (queue.findIndex((s) => s.id === currentSong.id) + 1) % queue.length]); };
   const playPrevious = () => {
-    if (!currentSong || queue.length === 0) return;
+    if (!currentSong || !queue.length) return;
     if ((status.currentTime || 0) > 4) return seekToPosition(0);
-    const idx = queue.findIndex((s) => s.id === currentSong.id);
-    playSong(queue[(idx - 1 + queue.length) % queue.length]);
+    playSong(queue[(queue.findIndex((s) => s.id === currentSong.id) - 1 + queue.length) % queue.length]);
   };
 
   const toggleLike = async (song: Song) => {
-    const exists = likedSongs.some((s) => s.id === song.id);
-    const updated = exists ? likedSongs.filter((s) => s.id !== song.id) : [song, ...likedSongs];
+    const updated = likedSongs.some((s) => s.id === song.id) ? likedSongs.filter((s) => s.id !== song.id) : [song, ...likedSongs];
     setLikedSongs(updated);
     await AsyncStorage.setItem('@musicon_likes', JSON.stringify(updated));
   };
 
   const createNewPlaylist = async () => {
     if (!newPlaylistName.trim()) return Alert.alert('Error', 'Playlist-er ekta nam din');
-    const newPl: CustomPlaylist = {
-      id: `pl_${Date.now()}`,
-      name: newPlaylistName.trim(),
-      cover: songToAdd?.image || 'https://images.unsplash.com/photo-1518609878373-06d740f60d8b?w=300',
-      songs: songToAdd ? [songToAdd] : [],
-    };
+    const newPl: CustomPlaylist = { id: `pl_${Date.now()}`, name: newPlaylistName.trim(), cover: songToAdd?.image || 'https://images.unsplash.com/photo-1518609878373-06d740f60d8b?w=300', songs: songToAdd ? [songToAdd] : [] };
     const updated = [newPl, ...customPlaylists];
     setCustomPlaylists(updated);
     await AsyncStorage.setItem('@musicon_playlists', JSON.stringify(updated));
     setNewPlaylistName('');
     setShowCreatePlaylist(false);
-    if (songToAdd) {
-      Alert.alert('Added!', `"${songToAdd.title}" "${newPl.name}"-e add hoyeche!`);
-      setSongToAdd(null);
-    }
+    if (songToAdd) { Alert.alert('Added!', `"${songToAdd.title}" "${newPl.name}"-e add hoyeche!`); setSongToAdd(null); }
   };
 
   const addSongToPlaylist = async (playlistId: string) => {
@@ -274,11 +234,8 @@ export default function App() {
       setDownloads(updated);
       await AsyncStorage.setItem('@musicon_downloads', JSON.stringify(updated));
       Alert.alert('Downloaded', `"${song.title}" offline save hoyeche!`);
-    } catch (e) {
-      Alert.alert('Failed', 'Download kora jayni.');
-    } finally {
-      setDownloadingIds((prev) => prev.filter((id) => id !== song.id));
-    }
+    } catch (e) { Alert.alert('Failed', 'Download kora jayni.'); }
+    finally { setDownloadingIds((prev) => prev.filter((id) => id !== song.id)); }
   };
 
   const deleteDownload = async (song: Song) => {
@@ -291,25 +248,24 @@ export default function App() {
   const importSpotifyPlaylist = async () => {
     setImportingSpotify(true);
     try {
-      const newPl = await fetchSpotifyPlaylistTracks(spotifyUrl, setImportProgress);
-      const updated = [newPl, ...customPlaylists];
+      const cleanUrl = spotifyUrl.trim();
+      const newPl = await fetchSpotifyPlaylistTracks(cleanUrl, setImportProgress);
+      const updated = [newPl, ...customPlaylists.filter((p) => p.name !== newPl.name)];
       setCustomPlaylists(updated);
       await AsyncStorage.setItem('@musicon_playlists', JSON.stringify(updated));
+      if (!syncedUrls.includes(cleanUrl)) {
+        const nextUrls = [cleanUrl, ...syncedUrls];
+        setSyncedUrls(nextUrls);
+        await AsyncStorage.setItem('@musicon_sync_urls', JSON.stringify(nextUrls));
+      }
       setShowSpotifyModal(false);
       setSpotifyUrl('');
-      Alert.alert('Success!', `${newPl.songs.length} ti gan import hoyeche!`);
-    } catch (err: any) {
-      Alert.alert('Import Error', err.message || 'Playlist import kora jayni.');
-    } finally {
-      setImportingSpotify(false);
-      setImportProgress('');
-    }
+      Alert.alert('Auto-Sync Enabled!', `${newPl.songs.length} ti gan sync hoyeche!`);
+    } catch (err: any) { Alert.alert('Import Error', err.message || 'Playlist import kora jayni.'); }
+    finally { setImportingSpotify(false); setImportProgress(''); }
   };
 
-  const formatTime = (sec: number) => {
-    if (!sec || isNaN(sec)) return '0:00';
-    return `${Math.floor(sec / 60)}:${Math.floor(sec % 60) < 10 ? '0' : ''}${Math.floor(sec % 60)}`;
-  };
+  const formatTime = (sec: number) => (!sec || isNaN(sec) ? '0:00' : `${Math.floor(sec / 60)}:${Math.floor(sec % 60) < 10 ? '0' : ''}${Math.floor(sec % 60)}`);
 
   const renderSongRow = (item: Song, listContext: Song[], isOfflineTab = false) => {
     const isLiked = likedSongs.some((s) => s.id === item.id);
@@ -341,7 +297,7 @@ export default function App() {
       <StatusBar barStyle="light-content" backgroundColor="#0B0714" />
       {activeTab === 'home' && <HomeTab setActiveTab={setActiveTab} setShowSpotifyModal={setShowSpotifyModal} homeCategory={homeCategory} loadCategoryFeed={loadCategoryFeed} homeAlbums={homeAlbums} openAlbum={openAlbum} homeSections={homeSections} playSong={playSong} loading={loading} renderSongRow={renderSongRow} />}
       {activeTab === 'search' && <SearchTab searchQuery={searchQuery} setSearchQuery={setSearchQuery} suggestions={suggestions} playSong={playSong} searchFilter={searchFilter} setSearchFilter={setSearchFilter} handleSearch={handleSearch} loading={loading} searchResults={searchResults} renderSongRow={renderSongRow} />}
-      {activeTab === 'library' && <LibraryTab setShowSpotifyModal={setShowSpotifyModal} setShowCreatePlaylist={setShowCreatePlaylist} setSelectedPlaylist={setSelectedPlaylist} likedSongs={likedSongs} historySongs={historySongs} customPlaylists={customPlaylists} />}
+      {activeTab === 'library' && <LibraryTab setShowSpotifyModal={setShowSpotifyModal} setShowCreatePlaylist={setShowCreatePlaylist} setSelectedPlaylist={setSelectedPlaylist} likedSongs={likedSongs} historySongs={historySongs} customPlaylists={customPlaylists} isAutoSyncing={isAutoSyncing} onSyncNow={() => runAutoSync(syncedUrls, customPlaylists)} syncedCount={syncedUrls.length} />}
       {activeTab === 'downloads' && <DownloadsTab downloads={downloads} renderSongRow={renderSongRow} />}
       {activeTab === 'profile' && <ProfileTab setShowEqualizer={setShowEqualizer} eqPreset={eqPreset} setShowSpotifyModal={setShowSpotifyModal} sleepMinutes={sleepMinutes} setSleepMinutes={setSleepMinutes} />}
 
@@ -355,4 +311,15 @@ export default function App() {
       )}
 
       <View style={styles.bottomNav}>
-        {[{ key: 'home', label: 'Home', icon: 'home' }, { key: 'search', label: 'Search', icon: 'search' }, { key: 'library', label: 'Your Library', icon: 'library' }, { key: 'downloads', label: 'Downloads', icon: 'arrow-down-circle' }, { key: 'profile', label: 
+        {[{ key: 'home', label: 'Home', icon: 'home' }, { key: 'search', label: 'Search', icon: 'search' }, { key: 'library', label: 'Your Library', icon: 'library' }, { key: 'downloads', label: 'Downloads', icon: 'arrow-down-circle' }, { key: 'profile', label: 'Profile', icon: 'person' }].map((tab: any) => (
+          <TouchableOpacity key={tab.key} style={styles.navItem} onPress={() => setActiveTab(tab.key)}>
+            <Ionicons name={activeTab === tab.key ? tab.icon : `${tab.icon}-outline`} size={22} color={activeTab === tab.key ? '#C084FC' : '#9CA3AF'} />
+            <Text style={[styles.navText, activeTab === tab.key && { color: '#C084FC', fontWeight: '700' }]}>{tab.label}</Text>
+          </TouchableOpacity>
+        ))}
+      </View>
+
+      <AppModals showFullPlayer={showFullPlayer} setShowFullPlayer={setShowFullPlayer} currentSong={currentSong} status={status} likedSongs={likedSongs} toggleLike={toggleLike} isShuffle={isShuffle} setIsShuffle={setIsShuffle} isRepeat={isRepeat} setIsRepeat={setIsRepeat} playPrevious={playPrevious} togglePlayPause={togglePlayPause} playNext={playNext} seekToPosition={seekToPosition} skipBy={skipBy} openLyrics={openLyrics} lyricsText={lyricsText} setLyricsText={setLyricsText} startSimilarRadio={startSimilarRadio} selectedPlaylist={selectedPlaylist} setSelectedPlaylist={setSelectedPlaylist} playSong={playSong} renderSongRow={renderSongRow} showSpotifyModal={showSpotifyModal} setShowSpotifyModal={setShowSpotifyModal} spotifyUrl={spotifyUrl} setSpotifyUrl={setSpotifyUrl} importingSpotify={importingSpotify} importProgress={importProgress} importSpotifyPlaylist={importSpotifyPlaylist} showEqualizer={showEqualizer} setShowEqualizer={setShowEqualizer} eqEnabled={eqEnabled} setEqEnabled={setEqEnabled} eqPreset={eqPreset} setEqPreset={setEqPreset} eqBands={eqBands} setEqBands={setEqBands} formatTime={formatTime} customPlaylists={customPlaylists} songToAdd={songToAdd} setSongToAdd={setSongToAdd} addSongToPlaylist={addSongToPlaylist} showCreatePlaylist={showCreatePlaylist} setShowCreatePlaylist={setShowCreatePlaylist} newPlaylistName={newPlaylistName} setNewPlaylistName={setNewPlaylistName} createNewPlaylist={createNewPlaylist} />
+    </SafeAreaView>
+  );
+}
