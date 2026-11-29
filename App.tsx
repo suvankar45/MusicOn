@@ -45,7 +45,6 @@ export default function App() {
   const player = useAudioPlayer(null);
   const status = useAudioPlayerStatus(player);
 
-  // Hardware Back Button & Edge Swipe Back Gesture Handler
   useEffect(() => {
     const onBackPress = () => {
       if (showCreatePlaylist) { setShowCreatePlaylist(false); return true; }
@@ -83,6 +82,7 @@ export default function App() {
       All: [
         { title: 'Top 50 Global & India Hits', query: 'Top 50 India Hits 2026', limit: 25 },
         { title: 'Latest Hindi & Bollywood Trending', query: 'Latest Bollywood Hindi Hits', limit: 15 },
+        { title: 'Golden Era Old Classics (All Languages)', query: 'Kishore Kumar Lata Hemanta Old Classics', limit: 20 },
         { title: 'Latest Bengali Hits', query: 'Latest Bengali Songs Arijit Anupam', limit: 15 },
         { title: 'Trending Phonk & Bass', query: 'Brazilian Phonk Drift Bass', limit: 15 },
         { title: 'Punjabi & Pakistani Chartbusters', query: 'Latest Punjabi Pakistani Coke Studio Hits', limit: 15 },
@@ -90,26 +90,35 @@ export default function App() {
         { title: 'Bihari & Bhojpuri Trending', query: 'Latest Bhojpuri Bihari Hit Songs', limit: 15 },
         { title: 'English Pop & All-Time Classics', query: 'Top English Pop Classics Hits', limit: 15 },
       ],
+      'Old Classics': [
+        { title: 'Hindi Golden Era (Kishore, Lata, Rafi, Mukesh)', query: 'Kishore Kumar Lata Mangeshkar Mohammed Rafi Old Hits', limit: 25 },
+        { title: 'Bengali Swarnajug (Hemanta, Manna Dey, Sandhya)', query: 'Hemanta Mukherjee Manna Dey Bengali Old Classics', limit: 25 },
+        { title: 'English 70s, 80s & 90s Evergreen Classics', query: '80s 90s English Classic Hits', limit: 20 },
+        { title: 'Punjabi, Ghazal & South Retro Classics', query: 'Jagjit Singh Ghazal Old South Classics', limit: 20 },
+      ],
       Hindi: [
-        { title: 'Top 50 Hindi Songs', query: 'Top 50 Hindi Bollywood Songs', limit: 30 },
-        { title: 'Bollywood All-Time Romantic', query: 'Bollywood All Time Romantic Hits', limit: 20 },
+        { title: 'Top 50 Latest Hindi Songs', query: 'Top 50 Hindi Bollywood Songs', limit: 25 },
+        { title: 'Hindi Old Classics (60s - 90s)', query: 'Bollywood 90s 80s 70s Evergreen Songs', limit: 25 },
       ],
       Bengali: [
-        { title: 'Top 50 Bengali Hits', query: 'Top Bengali Movie Songs Modern', limit: 30 },
-        { title: 'Bengali All-Time Classics', query: 'Bengali Evergreen Hits Kishore Kumar', limit: 20 },
+        { title: 'Top 50 Latest Bengali Hits', query: 'Top Bengali Movie Songs Modern', limit: 25 },
+        { title: 'Bengali Old Classics (Swarnajug)', query: 'Bengali Old Movie Songs Kishore Hemanta', limit: 25 },
       ],
       English: [
-        { title: 'Top 50 English Global', query: 'Top 50 Global English Hits', limit: 30 },
-        { title: 'English All-Time Legends', query: 'English All Time Greatest Hits', limit: 20 },
+        { title: 'Top 50 English Global', query: 'Top 50 Global English Hits', limit: 25 },
+        { title: 'English All-Time Retro Classics', query: 'English All Time Greatest Classic Songs', limit: 25 },
       ],
       Punjabi: [
-        { title: 'Top 50 Punjabi & Pakistani', query: 'Latest Punjabi Diljit AP Dhillon Atif', limit: 30 },
+        { title: 'Latest Punjabi & Pakistani Hits', query: 'Latest Punjabi Diljit AP Dhillon Atif', limit: 25 },
+        { title: 'Old Punjabi & Sufi Classics', query: 'Nusrat Fateh Ali Khan Old Punjabi Hits', limit: 20 },
       ],
       South: [
-        { title: 'Top 50 South (Tamil/Telugu/Malayalam)', query: 'Latest South Indian Hit Songs', limit: 30 },
+        { title: 'Latest South (Tamil/Telugu/Malayalam)', query: 'Latest South Indian Hit Songs', limit: 25 },
+        { title: 'Old South Classics (Ilaiyaraaja & SPB)', query: 'Ilaiyaraaja SP Balasubrahmanyam Old Hits', limit: 20 },
       ],
       Bihari: [
-        { title: 'Top 50 Bihari & Bhojpuri', query: 'Top Bhojpuri Bihari Trending Songs', limit: 30 },
+        { title: 'Top 50 Bihari & Bhojpuri Hits', query: 'Top Bhojpuri Bihari Trending Songs', limit: 25 },
+        { title: 'Bhojpuri & Maithili Folk Classics', query: 'Old Bhojpuri Maithili Folk Songs', limit: 20 },
       ],
       Phonk: [
         { title: 'Trending Phonk & Gym Bass', query: 'Phonk Aggressive Drift Gym Mix', limit: 30 },
