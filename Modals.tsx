@@ -1,6 +1,6 @@
 import React, { useState } from 'react';
 import {
-  Text, View, TextInput, FlatList, TouchableOpacity,
+  Text, View, TextInput, FlatList, ScrollView, TouchableOpacity,
   Image, ActivityIndicator, SafeAreaView, Modal, Switch, Pressable,
 } from 'react-native';
 import { Ionicons } from '@expo/vector-icons';
@@ -16,6 +16,8 @@ export function AppModals({
   importingSpotify, importProgress, importSpotifyPlaylist,
   showEqualizer, setShowEqualizer, eqEnabled, setEqEnabled,
   eqPreset, setEqPreset, eqBands, setEqBands, formatTime,
+  customPlaylists, songToAdd, setSongToAdd, addSongToPlaylist,
+  showCreatePlaylist, setShowCreatePlaylist, newPlaylistName, setNewPlaylistName, createNewPlaylist,
 }: any) {
   const [barWidth, setBarWidth] = useState(300);
 
@@ -25,8 +27,7 @@ export function AppModals({
   const handleSeekTouch = (evt: any) => {
     const touchX = evt.nativeEvent.locationX;
     if (barWidth > 0 && totalDuration > 0) {
-      const ratio = Math.max(0, Math.min(1, touchX / barWidth));
-      seekToPosition(ratio * totalDuration);
+      seekToPosition(Math.max(0, Math.min(1, touchX / barWidth)) * totalDuration);
     }
   };
 
@@ -35,13 +36,9 @@ export function AppModals({
       <Modal visible={showFullPlayer} animationType="slide">
         <SafeAreaView style={styles.fullPlayerContainer}>
           <View style={styles.fullPlayerHeader}>
-            <TouchableOpacity onPress={() => setShowFullPlayer(false)}>
-              <Ionicons name="chevron-down" size={28} color="#FFF" />
-            </TouchableOpacity>
+            <TouchableOpacity onPress={() => setShowFullPlayer(false)}><Ionicons name="chevron-down" size={28} color="#FFF" /></TouchableOpacity>
             <Text style={styles.nowPlayingLabel}>Now Playing</Text>
-            <TouchableOpacity onPress={() => setShowEqualizer(true)}>
-              <Ionicons name="options-outline" size={24} color="#C084FC" />
-            </TouchableOpacity>
+            <TouchableOpacity onPress={() => setShowEqualizer(true)}><Ionicons name="options-outline" size={24} color="#C084FC" /></TouchableOpacity>
           </View>
           {currentSong && (
             <View style={styles.fullPlayerBody}>
@@ -51,22 +48,16 @@ export function AppModals({
                   <Text style={styles.fullSongTitle} numberOfLines={1}>{currentSong.title}</Text>
                   <Text style={styles.fullSongArtist} numberOfLines={1}>{currentSong.artist}</Text>
                 </View>
+                <TouchableOpacity onPress={() => setSongToAdd(currentSong)} style={{ marginRight: 14 }}>
+                  <Ionicons name="add-circle-outline" size={28} color="#C084FC" />
+                </TouchableOpacity>
                 <TouchableOpacity onPress={() => toggleLike(currentSong)}>
                   <Ionicons name={likedSongs.some((s: any) => s.id === currentSong.id) ? 'heart' : 'heart-outline'} size={28} color="#EC4899" />
                 </TouchableOpacity>
               </View>
-
-              {/* Interactive Touch & Drag Seekbar */}
               <View style={styles.progressContainer}>
-                <Pressable
-                  onLayout={(e) => setBarWidth(e.nativeEvent.layout.width)}
-                  onPress={handleSeekTouch}
-                  onTouchMove={handleSeekTouch}
-                  style={{ paddingVertical: 12 }}
-                >
-                  <View style={styles.progressBg}>
-                    <View style={[styles.progressFill, { width: `${progressPercent}%` }]} />
-                  </View>
+                <Pressable onLayout={(e) => setBarWidth(e.nativeEvent.layout.width)} onPress={handleSeekTouch} onTouchMove={handleSeekTouch} style={{ paddingVertical: 12 }}>
+                  <View style={styles.progressBg}><View style={[styles.progressFill, { width: `${progressPercent}%` }]} /></View>
                   <View style={{ position: 'absolute', top: 7, left: `${progressPercent}%`, marginLeft: -7, width: 15, height: 15, borderRadius: 8, backgroundColor: '#FFF' }} />
                 </Pressable>
                 <View style={styles.timeRow}>
@@ -74,39 +65,23 @@ export function AppModals({
                   <Text style={styles.timeText}>{formatTime(totalDuration)}</Text>
                 </View>
               </View>
-
-              {/* Quick Seek Buttons: -10s | Restart | +10s */}
               <View style={{ flexDirection: 'row', justifyContent: 'space-around', width: '80%', marginBottom: 20 }}>
                 <TouchableOpacity onPress={() => skipBy(-10)} style={{ flexDirection: 'row', alignItems: 'center', backgroundColor: '#1E1136', paddingHorizontal: 14, paddingVertical: 7, borderRadius: 16 }}>
-                  <Ionicons name="play-back" size={16} color="#C084FC" />
-                  <Text style={{ color: '#E9D5FF', fontSize: 12, fontWeight: 'bold', marginLeft: 5 }}>-10s</Text>
+                  <Ionicons name="play-back" size={16} color="#C084FC" /><Text style={{ color: '#E9D5FF', fontSize: 12, fontWeight: 'bold', marginLeft: 5 }}>-10s</Text>
                 </TouchableOpacity>
                 <TouchableOpacity onPress={() => seekToPosition(0)} style={{ flexDirection: 'row', alignItems: 'center', backgroundColor: '#1E1136', paddingHorizontal: 14, paddingVertical: 7, borderRadius: 16 }}>
-                  <Ionicons name="refresh" size={16} color="#EC4899" />
-                  <Text style={{ color: '#E9D5FF', fontSize: 12, fontWeight: 'bold', marginLeft: 5 }}>Start</Text>
+                  <Ionicons name="refresh" size={16} color="#EC4899" /><Text style={{ color: '#E9D5FF', fontSize: 12, fontWeight: 'bold', marginLeft: 5 }}>Start</Text>
                 </TouchableOpacity>
                 <TouchableOpacity onPress={() => skipBy(10)} style={{ flexDirection: 'row', alignItems: 'center', backgroundColor: '#1E1136', paddingHorizontal: 14, paddingVertical: 7, borderRadius: 16 }}>
-                  <Text style={{ color: '#E9D5FF', fontSize: 12, fontWeight: 'bold', marginRight: 5 }}>+10s</Text>
-                  <Ionicons name="play-forward" size={16} color="#C084FC" />
+                  <Text style={{ color: '#E9D5FF', fontSize: 12, fontWeight: 'bold', marginRight: 5 }}>+10s</Text><Ionicons name="play-forward" size={16} color="#C084FC" />
                 </TouchableOpacity>
               </View>
-
               <View style={styles.controlsRow}>
-                <TouchableOpacity onPress={() => setIsShuffle(!isShuffle)}>
-                  <Ionicons name="shuffle" size={24} color={isShuffle ? '#C084FC' : '#9CA3AF'} />
-                </TouchableOpacity>
-                <TouchableOpacity onPress={playPrevious}>
-                  <Ionicons name="play-skip-back" size={32} color="#FFF" />
-                </TouchableOpacity>
-                <TouchableOpacity onPress={togglePlayPause} style={styles.bigPlayBtn}>
-                  <Ionicons name={status.playing ? 'pause' : 'play'} size={36} color="#0B0714" />
-                </TouchableOpacity>
-                <TouchableOpacity onPress={playNext}>
-                  <Ionicons name="play-skip-forward" size={32} color="#FFF" />
-                </TouchableOpacity>
-                <TouchableOpacity onPress={() => setIsRepeat(!isRepeat)}>
-                  <Ionicons name="repeat" size={24} color={isRepeat ? '#C084FC' : '#9CA3AF'} />
-                </TouchableOpacity>
+                <TouchableOpacity onPress={() => setIsShuffle(!isShuffle)}><Ionicons name="shuffle" size={24} color={isShuffle ? '#C084FC' : '#9CA3AF'} /></TouchableOpacity>
+                <TouchableOpacity onPress={playPrevious}><Ionicons name="play-skip-back" size={32} color="#FFF" /></TouchableOpacity>
+                <TouchableOpacity onPress={togglePlayPause} style={styles.bigPlayBtn}><Ionicons name={status.playing ? 'pause' : 'play'} size={36} color="#0B0714" /></TouchableOpacity>
+                <TouchableOpacity onPress={playNext}><Ionicons name="play-skip-forward" size={32} color="#FFF" /></TouchableOpacity>
+                <TouchableOpacity onPress={() => setIsRepeat(!isRepeat)}><Ionicons name="repeat" size={24} color={isRepeat ? '#C084FC' : '#9CA3AF'} /></TouchableOpacity>
               </View>
             </View>
           )}
@@ -118,10 +93,8 @@ export function AppModals({
           {selectedPlaylist && (
             <View style={{ flex: 1 }}>
               <View style={styles.topHeader}>
-                <TouchableOpacity onPress={() => setSelectedPlaylist(null)}>
-                  <Ionicons name="arrow-back" size={26} color="#FFF" />
-                </TouchableOpacity>
-                <Text style={styles.pageTitle}>{selectedPlaylist.name}</Text>
+                <TouchableOpacity onPress={() => setSelectedPlaylist(null)}><Ionicons name="arrow-back" size={26} color="#FFF" /></TouchableOpacity>
+                <Text style={styles.pageTitle}>{selectedPlaylist.name} ({selectedPlaylist.songs.length})</Text>
                 <TouchableOpacity style={styles.greenPlayAll} onPress={() => selectedPlaylist.songs.length > 0 && playSong(selectedPlaylist.songs[0], selectedPlaylist.songs)}>
                   <Ionicons name="play" size={22} color="#000" />
                 </TouchableOpacity>
@@ -132,11 +105,52 @@ export function AppModals({
         </SafeAreaView>
       </Modal>
 
+      <Modal visible={!!songToAdd} transparent animationType="fade">
+        <View style={styles.modalBackdrop}>
+          <View style={styles.modalCard}>
+            <Text style={styles.modalTitle}>Add to Playlist</Text>
+            <Text style={styles.modalDesc} numberOfLines={1}>{songToAdd?.title}</Text>
+            <TouchableOpacity style={{ flexDirection: 'row', alignItems: 'center', backgroundColor: '#9333EA', padding: 12, borderRadius: 10, marginBottom: 12 }} onPress={() => setShowCreatePlaylist(true)}>
+              <Ionicons name="add-circle" size={22} color="#FFF" />
+              <Text style={{ color: '#FFF', fontWeight: 'bold', marginLeft: 8 }}>Create New Playlist</Text>
+            </TouchableOpacity>
+            <ScrollView style={{ maxHeight: 220 }}>
+              {customPlaylists.map((pl: any) => (
+                <TouchableOpacity key={pl.id} style={{ flexDirection: 'row', alignItems: 'center', paddingVertical: 10, borderBottomWidth: 0.5, borderBottomColor: '#2D1B4E' }} onPress={() => addSongToPlaylist(pl.id)}>
+                  <Image source={{ uri: pl.cover }} style={{ width: 40, height: 40, borderRadius: 8 }} />
+                  <View style={{ flex: 1, marginLeft: 10 }}>
+                    <Text style={{ color: '#FFF', fontWeight: '600' }}>{pl.name}</Text>
+                    <Text style={{ color: '#9CA3AF', fontSize: 11 }}>{pl.songs.length} songs</Text>
+                  </View>
+                  <Ionicons name="add" size={22} color="#C084FC" />
+                </TouchableOpacity>
+              ))}
+            </ScrollView>
+            <TouchableOpacity style={[styles.modalBtn, { backgroundColor: '#374151', alignSelf: 'flex-end', marginTop: 12 }]} onPress={() => setSongToAdd(null)}>
+              <Text style={{ color: '#FFF', fontWeight: '600' }}>Close</Text>
+            </TouchableOpacity>
+          </View>
+        </View>
+      </Modal>
+
+      <Modal visible={showCreatePlaylist} transparent animationType="fade">
+        <View style={styles.modalBackdrop}>
+          <View style={styles.modalCard}>
+            <Text style={styles.modalTitle}>Create Playlist</Text>
+            <TextInput style={styles.modalInput} placeholder="Playlist name (e.g. My Favorites)" placeholderTextColor="#6B7280" value={newPlaylistName} onChangeText={setNewPlaylistName} />
+            <View style={styles.modalBtnRow}>
+              <TouchableOpacity style={[styles.modalBtn, { backgroundColor: '#374151' }]} onPress={() => setShowCreatePlaylist(false)}><Text style={{ color: '#FFF' }}>Cancel</Text></TouchableOpacity>
+              <TouchableOpacity style={[styles.modalBtn, { backgroundColor: '#9333EA' }]} onPress={createNewPlaylist}><Text style={{ color: '#FFF', fontWeight: 'bold' }}>Create</Text></TouchableOpacity>
+            </View>
+          </View>
+        </View>
+      </Modal>
+
       <Modal visible={showSpotifyModal} transparent animationType="fade">
         <View style={styles.modalBackdrop}>
           <View style={styles.modalCard}>
-            <Text style={styles.modalTitle}>Import Spotify Playlist</Text>
-            <Text style={styles.modalDesc}>Spotify app theke public playlist link copy kore niche paste korun:</Text>
+            <Text style={styles.modalTitle}>Import Spotify Playlist (200+ Songs)</Text>
+            <Text style={styles.modalDesc}>Spotify app theke public playlist link copy kore paste korun:</Text>
             <TextInput style={styles.modalInput} placeholder="https://open.spotify.com/playlist/..." placeholderTextColor="#6B7280" value={spotifyUrl} onChangeText={setSpotifyUrl} autoCapitalize="none" />
             {importingSpotify ? (
               <View style={{ alignItems: 'center', marginVertical: 12 }}>
@@ -145,12 +159,8 @@ export function AppModals({
               </View>
             ) : (
               <View style={styles.modalBtnRow}>
-                <TouchableOpacity style={[styles.modalBtn, { backgroundColor: '#374151' }]} onPress={() => setShowSpotifyModal(false)}>
-                  <Text style={{ color: '#FFF', fontWeight: '600' }}>Cancel</Text>
-                </TouchableOpacity>
-                <TouchableOpacity style={[styles.modalBtn, { backgroundColor: '#22C55E' }]} onPress={importSpotifyPlaylist}>
-                  <Text style={{ color: '#000', fontWeight: 'bold' }}>Import Songs</Text>
-                </TouchableOpacity>
+                <TouchableOpacity style={[styles.modalBtn, { backgroundColor: '#374151' }]} onPress={() => setShowSpotifyModal(false)}><Text style={{ color: '#FFF', fontWeight: '600' }}>Cancel</Text></TouchableOpacity>
+                <TouchableOpacity style={[styles.modalBtn, { backgroundColor: '#22C55E' }]} onPress={importSpotifyPlaylist}><Text style={{ color: '#000', fontWeight: 'bold' }}>Import All</Text></TouchableOpacity>
               </View>
             )}
           </View>
@@ -160,9 +170,7 @@ export function AppModals({
       <Modal visible={showEqualizer} animationType="slide">
         <SafeAreaView style={styles.container}>
           <View style={styles.topHeader}>
-            <TouchableOpacity onPress={() => setShowEqualizer(false)}>
-              <Ionicons name="arrow-back" size={26} color="#FFF" />
-            </TouchableOpacity>
+            <TouchableOpacity onPress={() => setShowEqualizer(false)}><Ionicons name="arrow-back" size={26} color="#FFF" /></TouchableOpacity>
             <Text style={styles.pageTitle}>Equalizer</Text>
             <Switch value={eqEnabled} onValueChange={setEqEnabled} trackColor={{ false: '#374151', true: '#9333EA' }} thumbColor="#FFF" />
           </View>
@@ -196,4 +204,4 @@ export function AppModals({
       </Modal>
     </>
   );
-                  }
+}
