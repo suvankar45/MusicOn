@@ -1,13 +1,13 @@
 import React, { useState, useEffect } from 'react';
 import {
-  StyleSheet, Text, View, TextInput, FlatList, ScrollView,
-  TouchableOpacity, Image, ActivityIndicator, SafeAreaView,
-  Alert, StatusBar, Platform, Modal, Linking, Switch,
+  Text, View, TextInput, FlatList, ScrollView, TouchableOpacity,
+  Image, ActivityIndicator, SafeAreaView, Alert, StatusBar, Modal, Linking, Switch,
 } from 'react-native';
 import { useAudioPlayer, useAudioPlayerStatus, setAudioModeAsync } from 'expo-audio';
 import * as FileSystem from 'expo-file-system/legacy';
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import { Ionicons } from '@expo/vector-icons';
+import { styles } from './styles';
 
 interface Song {
   id: string;
@@ -428,4 +428,4 @@ export default function App() {
               <Text style={styles.libTitle}>Liked Songs</Text>
               <Text style={styles.libSub}>{likedSongs.length} songs</Text>
             </View>
-            <Io
+    
