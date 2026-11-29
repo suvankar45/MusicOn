@@ -295,6 +295,20 @@ export default function App() {
     );
   };
 
+  const modalProps = {
+    showFullPlayer, setShowFullPlayer, showQueueModal, setShowQueueModal, queue,
+    currentSong, status, likedSongs, toggleLike, isShuffle, setIsShuffle,
+    isRepeat, setIsRepeat, playPrevious, togglePlayPause, playNext,
+    seekToPosition, skipBy, openLyrics, lyricsText, setLyricsText, startSimilarRadio,
+    selectedPlaylist, setSelectedPlaylist, playSong, renderSongRow,
+    showSpotifyModal, setShowSpotifyModal, spotifyUrl, setSpotifyUrl,
+    importingSpotify, importProgress, importSpotifyPlaylist,
+    showEqualizer, setShowEqualizer, eqEnabled, setEqEnabled,
+    eqPreset, setEqPreset, eqBands, setEqBands, formatTime,
+    customPlaylists, songToAdd, setSongToAdd, addSongToPlaylist,
+    showCreatePlaylist, setShowCreatePlaylist, newPlaylistName, setNewPlaylistName, createNewPlaylist,
+  };
+
   return (
     <SafeAreaView style={styles.container}>
       <StatusBar barStyle="light-content" backgroundColor="#0B0714" />
@@ -322,4 +336,7 @@ export default function App() {
         ))}
       </View>
 
-      <AppModals showFullPlayer={showFullPlayer} setShowFullPlayer={setShowFullPlayer} showQueueModal={showQueueModal} setShowQueueModal={setShowQueueModal} queue={queue} currentSong={currentSong} status={status} likedSongs={likedSongs} toggleLike={toggleLike} isShuffle={isShuffle} setIsShuffle={setIsShuffle} isRepeat={isRepeat} setIsRepeat={setIsRepeat} playPrevious={playPrevious} togglePlayPause={togglePlayPause} playNext={playNext} seekToPosition={seekToPosition} skipBy={skipBy} openLyrics={openLyrics} lyricsText={lyricsText} setLyricsText={setLyricsText} startSimilarRadio={startSimilarRadio} selectedPlaylist={selectedPlaylist} setSelectedPlaylist={setSelectedPlaylist} playSong={playSong} renderSongRow={renderSongRow} showSpotifyModal={showSpotifyModal} setShowSpotifyModal={setShowSpotifyModal} spotifyUrl={spotifyUrl} setSpotifyUrl={setSpotifyUrl} importingSpotify={importingSpotify} importProgress={importProgress} importSpotifyPlaylist={importSpotifyPlaylist} showEqualizer={showEqualizer} setShowEqualizer={setShowEqualizer} eqEnabled={eqEnabled} setEqEnabled={setEqEnabled} eqPreset={eqPreset} setEqPreset={setEqPreset} eqBands={eqBands} setEqBands={setEqBands} formatTime={formatTime} customPlaylists={customPlaylists} songToAdd={songToAdd} setSongToAdd={setSongToAdd} addSongToPlaylist={addSongToPlaylist} showCreatePlaylist={s
+      <AppModals {...modalProps} />
+    </SafeAreaView>
+  );
+}
