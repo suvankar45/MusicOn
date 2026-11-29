@@ -1,4 +1,4 @@
-import React, { useState, useEffect } from 'react';
+import React, { useState, useEffect, useRef } from 'react';
 import { Text, View, TouchableOpacity, Image, ActivityIndicator, SafeAreaView, Alert, StatusBar, BackHandler } from 'react-native';
 import { useAudioPlayer, useAudioPlayerStatus, setAudioModeAsync } from 'expo-audio';
 import * as FileSystem from 'expo-file-system/legacy';
@@ -12,6 +12,7 @@ import { HomeTab, SearchTab, LibraryTab, DownloadsTab, ProfileTab } from './Scre
 
 export default function App() {
   const [activeTab, setActiveTab] = useState<'home' | 'search' | 'library' | 'downloads' | 'profile'>('home');
+  const [navStack, setNavStack] = useState<{ tab: any; cat: string }[]>([]);
   const [searchQuery, setSearchQuery] = useState('');
   const [searchFilter, setSearchFilter] = useState<'all' | 'song' | 'artist' | 'album' | 'lyricist'>('all');
   const [suggestions, setSuggestions] = useState<{ text: string; type: string; song?: Song }[]>([]);
@@ -54,7 +55,29 @@ export default function App() {
 
   const player = useAudioPlayer(null);
   const status = useAudioPlayerStatus(player);
+  const autoNextLock = useRef(false);
 
+  const navigateTo = (tab: 'home' | 'search' | 'library' | 'downloads' | 'profile', cat = homeCategory) => {
+    if (tab !== activeTab || cat !== homeCategory) {
+      setNavStack((prev) => [...prev.slice(-15), { tab: activeTab, cat: homeCategory }]);
+    }
+    setActiveTab(tab);
+  };
+
+  // True Auto-Next when current song finishes
+  useEffect(() => {
+    if (status.didJustFinish && !autoNextLock.current) {
+      autoNextLock.current = true;
+      if (isRepeat && currentSong) {
+        try { player.seekTo(0); player.play(); } catch (e) {}
+      } else {
+        playNext();
+      }
+      setTimeout(() => { autoNextLock.current = false; }, 1200);
+    }
+  }, [status.didJustFinish]);
+
+  // Full Previous-Page Stack & Back Gesture Handler
   useEffect(() => {
     const onBackPress = () => {
       if (lyricsText) { setLyricsText(null); return true; }
@@ -65,12 +88,20 @@ export default function App() {
       if (showEqualizer) { setShowEqualizer(false); return true; }
       if (showFullPlayer) { setShowFullPlayer(false); return true; }
       if (selectedPlaylist) { setSelectedPlaylist(null); return true; }
+      if (activeTab === 'search' && searchResults.length > 0) { setSearchResults([]); setSearchQuery(''); return true; }
+      if (navStack.length > 0) {
+        const last = navStack[navStack.length - 1];
+        setNavStack((prev) => prev.slice(0, -1));
+        setActiveTab(last.tab);
+        if (last.cat !== homeCategory) loadCategoryFeed(last.cat, false);
+        return true;
+      }
       if (activeTab !== 'home') { setActiveTab('home'); return true; }
       return false;
     };
     const sub = BackHandler.addEventListener('hardwareBackPress', onBackPress);
     return () => sub.remove();
-  }, [lyricsText, showQueueModal, showCreatePlaylist, songToAdd, showSpotifyModal, showEqualizer, showFullPlayer, selectedPlaylist, activeTab]);
+  }, [lyricsText, showQueueModal, showCreatePlaylist, songToAdd, showSpotifyModal, showEqualizer, showFullPlayer, selectedPlaylist, activeTab, searchResults, navStack, homeCategory]);
 
   useEffect(() => {
     if (!sleepMinutes) return;
@@ -123,22 +154,27 @@ export default function App() {
         if (parsedU.length > 0) runAutoSync(parsedU, parsedP);
       } catch (e) {}
     })();
-    loadCategoryFeed('All');
+    loadCategoryFeed('All', false);
   }, []);
 
   useEffect(() => {
     if (!searchQuery.trim()) { setSuggestions([]); return; }
-    const t = setTimeout(async () => { setSuggestions(await getSearchSuggestions(searchQuery)); }, 300);
+    const t = setTimeout(async () => { setSuggestions(await getSearchSuggestions(searchQuery)); }, 250);
     return () => clearTimeout(t);
   }, [searchQuery]);
 
-  const loadCategoryFeed = async (cat: string) => {
+  const loadCategoryFeed = async (cat: string, pushHistory = true) => {
+    if (pushHistory && cat !== homeCategory) setNavStack((prev) => [...prev.slice(-15), { tab: 'home', cat: homeCategory }]);
     setHomeCategory(cat);
     setLoading(true);
-    const data = await fetchCategoryData(cat);
+    const data = await fetchCategoryData(cat, (_al, partialSecs) => {
+      setHomeSections(partialSecs);
+      if (partialSecs.length > 0) setQueue((q) => (q.length === 0 ? partialSecs[0].songs : q));
+      setLoading(false);
+    });
     setHomeAlbums(data.albums);
     setHomeSections(data.sections);
-    if (data.sections.length > 0) setQueue(data.sections[0].songs);
+    if (data.sections.length > 0) setQueue((q) => (q.length === 0 ? data.sections[0].songs : q));
     setLoading(false);
   };
 
@@ -154,13 +190,16 @@ export default function App() {
     setSuggestions([]);
     if (!q.trim()) return;
     setLoading(true);
-    setSearchResults(await searchTracksAPI(q, 30, f, audioQuality));
+    const res = await searchTracksAPI(q, 30, f, audioQuality);
+    setSearchResults(res);
+    if (res.length > 0) setQueue(res);
     setLoading(false);
   };
 
   const playSong = async (song: Song, listContext?: Song[]) => {
     try {
       if (listContext && listContext.length > 0) setQueue(listContext);
+      else if (!queue.some((s) => s.id === song.id)) setQueue((prev) => [song, ...prev]);
       const offline = downloads.find((d) => d.id === song.id);
       const src = offline?.localUri ? offline.localUri : song.url;
       if (!src) return Alert.alert('Error', 'Audio stream paoa jayni.');
@@ -175,11 +214,13 @@ export default function App() {
     }
   };
 
+  const removeFromQueue = (id: string) => setQueue((prev) => prev.filter((s) => s.id !== id));
+
   const startSimilarRadio = async (song: Song) => {
-    const similar = await searchTracksAPI(`${song.artist.split(',')[0]} similar hits`, 20, 'all', audioQuality);
+    const similar = await searchTracksAPI(`${song.artist.split(',')[0]} hits`, 20, 'all', audioQuality);
     if (similar.length > 0) {
       setQueue([song, ...similar.filter((s) => s.id !== song.id)]);
-      Alert.alert('Radio Started', `${song.artist.split(',')[0]}-er moto 20-ti gan Up Next queue-te add hoyeche!`);
+      Alert.alert('Radio Started', `${song.artist.split(',')[0]}-er 20-ti gan Up Next queue-te add hoyeche!`);
     }
   };
 
@@ -195,11 +236,17 @@ export default function App() {
 
   const skipBy = (delta: number) => seekToPosition((status.currentTime || 0) + delta);
   const togglePlayPause = () => { if (currentSong) try { status.playing ? player.pause() : player.play(); } catch (e) {} };
-  const playNext = () => { if (currentSong && queue.length) playSong(queue[isShuffle ? Math.floor(Math.random() * queue.length) : (queue.findIndex((s) => s.id === currentSong.id) + 1) % queue.length]); };
+  const playNext = () => {
+    if (!currentSong || queue.length === 0) return;
+    const idx = queue.findIndex((s) => s.id === currentSong.id);
+    const nextIdx = isShuffle ? Math.floor(Math.random() * queue.length) : (idx + 1) % queue.length;
+    playSong(queue[nextIdx], queue);
+  };
   const playPrevious = () => {
-    if (!currentSong || !queue.length) return;
+    if (!currentSong || queue.length === 0) return;
     if ((status.currentTime || 0) > 4) return seekToPosition(0);
-    playSong(queue[(queue.findIndex((s) => s.id === currentSong.id) - 1 + queue.length) % queue.length]);
+    const idx = queue.findIndex((s) => s.id === currentSong.id);
+    playSong(queue[(idx - 1 + queue.length) % queue.length], queue);
   };
 
   const toggleLike = async (song: Song) => {
@@ -296,7 +343,7 @@ export default function App() {
   };
 
   const modalProps = {
-    showFullPlayer, setShowFullPlayer, showQueueModal, setShowQueueModal, queue,
+    showFullPlayer, setShowFullPlayer, showQueueModal, setShowQueueModal, queue, removeFromQueue,
     currentSong, status, likedSongs, toggleLike, isShuffle, setIsShuffle,
     isRepeat, setIsRepeat, playPrevious, togglePlayPause, playNext,
     seekToPosition, skipBy, openLyrics, lyricsText, setLyricsText, startSimilarRadio,
@@ -312,31 +359,11 @@ export default function App() {
   return (
     <SafeAreaView style={styles.container}>
       <StatusBar barStyle="light-content" backgroundColor="#0B0714" />
-      {activeTab === 'home' && <HomeTab setActiveTab={setActiveTab} setShowSpotifyModal={setShowSpotifyModal} homeCategory={homeCategory} loadCategoryFeed={loadCategoryFeed} homeAlbums={homeAlbums} openAlbum={openAlbum} homeSections={homeSections} playSong={playSong} loading={loading} renderSongRow={renderSongRow} handleSearch={(q: string) => { setActiveTab('search'); handleSearch(q, 'all'); }} />}
+      {activeTab === 'home' && <HomeTab setActiveTab={navigateTo} setShowSpotifyModal={setShowSpotifyModal} homeCategory={homeCategory} loadCategoryFeed={loadCategoryFeed} homeAlbums={homeAlbums} openAlbum={openAlbum} homeSections={homeSections} playSong={playSong} loading={loading} renderSongRow={renderSongRow} handleSearch={(q: string) => { navigateTo('search'); handleSearch(q, 'all'); }} />}
       {activeTab === 'search' && <SearchTab searchQuery={searchQuery} setSearchQuery={setSearchQuery} suggestions={suggestions} playSong={playSong} searchFilter={searchFilter} setSearchFilter={setSearchFilter} handleSearch={handleSearch} loading={loading} searchResults={searchResults} renderSongRow={renderSongRow} />}
       {activeTab === 'library' && <LibraryTab setShowSpotifyModal={setShowSpotifyModal} setShowCreatePlaylist={setShowCreatePlaylist} setSelectedPlaylist={setSelectedPlaylist} likedSongs={likedSongs} historySongs={historySongs} customPlaylists={customPlaylists} isAutoSyncing={isAutoSyncing} onSyncNow={() => runAutoSync(syncedUrls, customPlaylists)} syncedCount={syncedUrls.length} />}
       {activeTab === 'downloads' && <DownloadsTab downloads={downloads} renderSongRow={renderSongRow} />}
       {activeTab === 'profile' && <ProfileTab setShowEqualizer={setShowEqualizer} eqPreset={eqPreset} setShowSpotifyModal={setShowSpotifyModal} sleepMinutes={sleepMinutes} setSleepMinutes={setSleepMinutes} audioQuality={audioQuality} setAudioQuality={setAudioQuality} />}
 
       {currentSong && (
-        <TouchableOpacity style={styles.miniPlayer} activeOpacity={0.9} onPress={() => setShowFullPlayer(true)}>
-          <Image source={{ uri: currentSong.image }} style={styles.miniArt} />
-          <View style={{ flex: 1, marginHorizontal: 10 }}><Text style={styles.miniTitle} numberOfLines={1}>{currentSong.title}</Text><Text style={styles.miniArtist} numberOfLines={1}>{currentSong.artist}</Text></View>
-          <TouchableOpacity onPress={() => setShowQueueModal(true)} style={{ padding: 6 }}><Ionicons name="list" size={22} color="#C084FC" /></TouchableOpacity>
-          <TouchableOpacity onPress={togglePlayPause} style={styles.miniPlayBtn}><Ionicons name={status.playing ? 'pause' : 'play'} size={22} color="#FFF" /></TouchableOpacity>
-        </TouchableOpacity>
-      )}
-
-      <View style={styles.bottomNav}>
-        {[{ key: 'home', label: 'Home', icon: 'home' }, { key: 'search', label: 'Search', icon: 'search' }, { key: 'library', label: 'Your Library', icon: 'library' }, { key: 'downloads', label: 'Downloads', icon: 'arrow-down-circle' }, { key: 'profile', label: 'Profile', icon: 'person' }].map((tab: any) => (
-          <TouchableOpacity key={tab.key} style={styles.navItem} onPress={() => setActiveTab(tab.key)}>
-            <Ionicons name={activeTab === tab.key ? tab.icon : `${tab.icon}-outline`} size={22} color={activeTab === tab.key ? '#C084FC' : '#9CA3AF'} />
-            <Text style={[styles.navText, activeTab === tab.key && { color: '#C084FC', fontWeight: '700' }]}>{tab.label}</Text>
-          </TouchableOpacity>
-        ))}
-      </View>
-
-      <AppModals {...modalProps} />
-    </SafeAreaView>
-  );
-}
+        <TouchableOpacity style={styles.miniPlayer} activeOpacity={0.9
