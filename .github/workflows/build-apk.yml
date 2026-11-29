@@ -26,6 +26,28 @@ jobs:
           distribution: 'temurin'
           java-version: '17'
 
+      - name: Generate Neon Headphone App Logo
+        run: |
+          mkdir -p assets
+          python3 -c "
+          from PIL import Image, ImageDraw
+          size = 1024
+          img = Image.new('RGBA', (size, size), (11, 7, 20, 255))
+          draw = ImageDraw.Draw(img)
+          for r in range(420, 120, -6):
+              alpha = int(35 * (1 - r/420))
+              draw.ellipse([512-r, 512-r, 512+r, 512+r], fill=(168, 85, 247, alpha))
+          draw.arc([230, 210, 794, 774], start=180, end=360, fill=(216, 180, 254, 255), width=42)
+          draw.rounded_rectangle([195, 440, 295, 650], radius=45, fill=(168, 85, 247, 255))
+          draw.rounded_rectangle([729, 440, 829, 650], radius=45, fill=(236, 72, 153, 255))
+          heights = [110, 190, 260, 170, 290, 210, 130]
+          for i, h in enumerate(heights):
+              x = 365 + i * 44
+              color = (168, 85, 247, 255) if i < 4 else (236, 72, 153, 255)
+              draw.rounded_rectangle([x, 545 - h//2, x + 26, 545 + h//2], radius=12, fill=color)
+          img.save('assets/icon.png')
+          "
+
       - name: Accept Android Licenses
         run: yes | $ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager --licenses || true
 
@@ -44,8 +66,8 @@ jobs:
       - name: Upload APK to GitHub Releases
         uses: softprops/action-gh-release@v2
         with:
-          tag_name: v1.0.2
-          name: MusicOn v1.0.2
+          tag_name: v2.0.0
+          name: MusicOn v2.0.0
           files: android/app/build/outputs/apk/release/app-release.apk
         env:
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
