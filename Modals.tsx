@@ -1,7 +1,7 @@
-import React from 'react';
+import React, { useState } from 'react';
 import {
   Text, View, TextInput, FlatList, TouchableOpacity,
-  Image, ActivityIndicator, SafeAreaView, Modal, Switch,
+  Image, ActivityIndicator, SafeAreaView, Modal, Switch, Pressable,
 } from 'react-native';
 import { Ionicons } from '@expo/vector-icons';
 import { styles } from './styles';
@@ -10,12 +10,26 @@ export function AppModals({
   showFullPlayer, setShowFullPlayer, currentSong, status,
   likedSongs, toggleLike, isShuffle, setIsShuffle,
   isRepeat, setIsRepeat, playPrevious, togglePlayPause, playNext,
+  seekToPosition, skipBy,
   selectedPlaylist, setSelectedPlaylist, playSong, renderSongRow,
   showSpotifyModal, setShowSpotifyModal, spotifyUrl, setSpotifyUrl,
   importingSpotify, importProgress, importSpotifyPlaylist,
   showEqualizer, setShowEqualizer, eqEnabled, setEqEnabled,
   eqPreset, setEqPreset, eqBands, setEqBands, formatTime,
 }: any) {
+  const [barWidth, setBarWidth] = useState(300);
+
+  const totalDuration = status.duration || currentSong?.duration || 210;
+  const progressPercent = totalDuration > 0 ? Math.min(100, Math.max(0, ((status.currentTime || 0) / totalDuration) * 100)) : 0;
+
+  const handleSeekTouch = (evt: any) => {
+    const touchX = evt.nativeEvent.locationX;
+    if (barWidth > 0 && totalDuration > 0) {
+      const ratio = Math.max(0, Math.min(1, touchX / barWidth));
+      seekToPosition(ratio * totalDuration);
+    }
+  };
+
   return (
     <>
       <Modal visible={showFullPlayer} animationType="slide">
@@ -41,15 +55,42 @@ export function AppModals({
                   <Ionicons name={likedSongs.some((s: any) => s.id === currentSong.id) ? 'heart' : 'heart-outline'} size={28} color="#EC4899" />
                 </TouchableOpacity>
               </View>
+
+              {/* Interactive Touch & Drag Seekbar */}
               <View style={styles.progressContainer}>
-                <View style={styles.progressBg}>
-                  <View style={[styles.progressFill, { width: `${status.duration > 0 ? Math.min(100, (status.currentTime / status.duration) * 100) : 0}%` }]} />
-                </View>
+                <Pressable
+                  onLayout={(e) => setBarWidth(e.nativeEvent.layout.width)}
+                  onPress={handleSeekTouch}
+                  onTouchMove={handleSeekTouch}
+                  style={{ paddingVertical: 12 }}
+                >
+                  <View style={styles.progressBg}>
+                    <View style={[styles.progressFill, { width: `${progressPercent}%` }]} />
+                  </View>
+                  <View style={{ position: 'absolute', top: 7, left: `${progressPercent}%`, marginLeft: -7, width: 15, height: 15, borderRadius: 8, backgroundColor: '#FFF' }} />
+                </Pressable>
                 <View style={styles.timeRow}>
                   <Text style={styles.timeText}>{formatTime(status.currentTime)}</Text>
-                  <Text style={styles.timeText}>{formatTime(status.duration || currentSong.duration || 210)}</Text>
+                  <Text style={styles.timeText}>{formatTime(totalDuration)}</Text>
                 </View>
               </View>
+
+              {/* Quick Seek Buttons: -10s | Restart | +10s */}
+              <View style={{ flexDirection: 'row', justifyContent: 'space-around', width: '80%', marginBottom: 20 }}>
+                <TouchableOpacity onPress={() => skipBy(-10)} style={{ flexDirection: 'row', alignItems: 'center', backgroundColor: '#1E1136', paddingHorizontal: 14, paddingVertical: 7, borderRadius: 16 }}>
+                  <Ionicons name="play-back" size={16} color="#C084FC" />
+                  <Text style={{ color: '#E9D5FF', fontSize: 12, fontWeight: 'bold', marginLeft: 5 }}>-10s</Text>
+                </TouchableOpacity>
+                <TouchableOpacity onPress={() => seekToPosition(0)} style={{ flexDirection: 'row', alignItems: 'center', backgroundColor: '#1E1136', paddingHorizontal: 14, paddingVertical: 7, borderRadius: 16 }}>
+                  <Ionicons name="refresh" size={16} color="#EC4899" />
+                  <Text style={{ color: '#E9D5FF', fontSize: 12, fontWeight: 'bold', marginLeft: 5 }}>Start</Text>
+                </TouchableOpacity>
+                <TouchableOpacity onPress={() => skipBy(10)} style={{ flexDirection: 'row', alignItems: 'center', backgroundColor: '#1E1136', paddingHorizontal: 14, paddingVertical: 7, borderRadius: 16 }}>
+                  <Text style={{ color: '#E9D5FF', fontSize: 12, fontWeight: 'bold', marginRight: 5 }}>+10s</Text>
+                  <Ionicons name="play-forward" size={16} color="#C084FC" />
+                </TouchableOpacity>
+              </View>
+
               <View style={styles.controlsRow}>
                 <TouchableOpacity onPress={() => setIsShuffle(!isShuffle)}>
                   <Ionicons name="shuffle" size={24} color={isShuffle ? '#C084FC' : '#9CA3AF'} />
@@ -155,4 +196,4 @@ export function AppModals({
       </Modal>
     </>
   );
-}
+                  }
