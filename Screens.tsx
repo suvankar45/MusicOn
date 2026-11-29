@@ -4,21 +4,27 @@ import { Ionicons } from '@expo/vector-icons';
 import { styles } from './styles';
 import { Song, CustomPlaylist } from './api';
 
-const POPULAR_SEARCHES = [
-  { name: 'Arijit Singh', img: 'https://images.unsplash.com/photo-1511671782779-c97d3d27a1d4?w=200' },
-  { name: 'Taylor Swift', img: 'https://images.unsplash.com/photo-1514525253161-7a46d19cd819?w=200' },
-  { name: 'The Weeknd', img: 'https://images.unsplash.com/photo-1493225457124-a3eb161ffa5f?w=200' },
-  { name: 'Imagine Dragons', img: 'https://images.unsplash.com/photo-1470225620780-dba8ba36b745?w=200' },
-  { name: 'Bollywood Hits', img: 'https://images.unsplash.com/photo-1459749411175-04bf5292ceea?w=200' },
+const HOME_CATEGORIES = ['All', 'Hindi', 'Bengali', 'English', 'Punjabi', 'South', 'Bihari', 'Phonk'];
+
+const SEARCH_FILTERS: { key: 'all' | 'song' | 'artist' | 'album' | 'lyricist'; label: string }[] = [
+  { key: 'all', label: 'All' },
+  { key: 'song', label: 'Songs' },
+  { key: 'artist', label: 'Singer / Artist' },
+  { key: 'album', label: 'Movie / Album' },
+  { key: 'lyricist', label: 'Lyricist' },
 ];
 
-const DAILY_MIXES = [
-  { title: 'Daily Mix 1', query: 'Arijit Singh Romantic', color: '#3B82F6', img: 'https://images.unsplash.com/photo-1518609878373-06d740f60d8b?w=400' },
-  { title: 'Daily Mix 2', query: 'Chill Lofi Hindi', color: '#9333EA', img: 'https://images.unsplash.com/photo-1514525253161-7a46d19cd819?w=400' },
-  { title: 'Workout Beats', query: 'Workout Phonk Bass', color: '#EC4899', img: 'https://images.unsplash.com/photo-1534258936925-c58bed479fcb?w=400' },
+const QUICK_DISCOVER = [
+  { name: 'Top 50 Global & India', q: 'Top 50 India Global Hits' },
+  { name: 'Arijit Singh Hits', q: 'Arijit Singh Best Songs' },
+  { name: 'Bengali Latest & Classics', q: 'Bengali Hit Songs' },
+  { name: 'Trending Phonk', q: 'Trending Phonk Bass' },
+  { name: 'Punjabi & Pakistani Hits', q: 'Punjabi Coke Studio Hits' },
+  { name: 'South Indian Blockbusters', q: 'Tamil Telugu Hit Songs' },
+  { name: 'Bihari & Bhojpuri Hits', q: 'Bhojpuri Hit Songs' },
 ];
 
-export function HomeTab({ setActiveTab, setShowSpotifyModal, trendingSongs, playSong, loading, handleSearch, renderSongRow }: any) {
+export function HomeTab({ setActiveTab, setShowSpotifyModal, homeCategory, loadCategoryFeed, homeSections, playSong, loading, renderSongRow }: any) {
   return (
     <ScrollView contentContainerStyle={{ paddingBottom: 140 }}>
       <View style={styles.topHeader}>
@@ -31,59 +37,133 @@ export function HomeTab({ setActiveTab, setShowSpotifyModal, trendingSongs, play
           <TouchableOpacity onPress={() => setShowSpotifyModal(true)} style={styles.headerIconBtn}><Ionicons name="cloud-download-outline" size={22} color="#A855F7" /></TouchableOpacity>
         </View>
       </View>
+
+      {/* Language & Mood Filter Chips */}
+      <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={{ paddingHorizontal: 16, marginBottom: 12 }}>
+        {HOME_CATEGORIES.map((cat) => {
+          const active = homeCategory === cat;
+          return (
+            <TouchableOpacity
+              key={cat}
+              onPress={() => loadCategoryFeed(cat)}
+              style={{
+                backgroundColor: active ? '#9333EA' : '#1A132B',
+                paddingHorizontal: 14,
+                paddingVertical: 7,
+                borderRadius: 20,
+                marginRight: 8,
+                borderWidth: 1,
+                borderColor: active ? '#C084FC' : '#2D1B4E',
+              }}
+            >
+              <Text style={{ color: '#FFF', fontWeight: active ? 'bold' : '500', fontSize: 13 }}>{cat}</Text>
+            </TouchableOpacity>
+          );
+        })}
+      </ScrollView>
+
+      {/* Hero Banner */}
       <View style={styles.heroCard}>
         <View style={{ flex: 1 }}>
-          <Text style={styles.heroGreet}>Good Morning!</Text>
-          <Text style={styles.heroTitle}>Let's play{'\n'}some music</Text>
-          <TouchableOpacity style={styles.heroPlayBtn} onPress={() => trendingSongs.length > 0 && playSong(trendingSongs[0], trendingSongs)}>
-            <Ionicons name="play" size={20} color="#FFF" /><Text style={styles.heroPlayText}>Play Trending</Text>
+          <Text style={styles.heroGreet}>Top 50 & Latest Charts</Text>
+          <Text style={styles.heroTitle}>Play {homeCategory === 'All' ? 'All Languages' : homeCategory}{'\n'}Trending Hits</Text>
+          <TouchableOpacity style={styles.heroPlayBtn} onPress={() => homeSections[0]?.songs?.length > 0 && playSong(homeSections[0].songs[0], homeSections[0].songs)}>
+            <Ionicons name="play" size={18} color="#FFF" /><Text style={styles.heroPlayText}>Play Top 50</Text>
           </TouchableOpacity>
         </View>
         <Image source={{ uri: 'https://images.unsplash.com/photo-1518609878373-06d740f60d8b?w=400' }} style={styles.heroImage} />
       </View>
-      <View style={styles.sectionHeader}><Text style={styles.sectionTitle}>Trending Today</Text><TouchableOpacity onPress={() => setActiveTab('search')}><Text style={styles.seeAll}>See all</Text></TouchableOpacity></View>
-      {loading ? <ActivityIndicator size="large" color="#A855F7" style={{ marginVertical: 20 }} /> : (
-        <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={{ paddingLeft: 16 }}>
-          {trendingSongs.slice(0, 8).map((song: Song) => (
-            <TouchableOpacity key={song.id} style={styles.trendingCard} onPress={() => playSong(song, trendingSongs)}>
-              <Image source={{ uri: song.image }} style={styles.trendingImg} />
-              <Text style={styles.trendingTitle} numberOfLines={1}>{song.title}</Text>
-              <Text style={styles.trendingSub} numberOfLines={1}>{song.artist}</Text>
-            </TouchableOpacity>
-          ))}
-        </ScrollView>
+
+      {loading ? (
+        <ActivityIndicator size="large" color="#A855F7" style={{ marginVertical: 40 }} />
+      ) : (
+        homeSections.map((section: { title: string; songs: Song[] }, idx: number) => (
+          <View key={idx}>
+            <View style={styles.sectionHeader}>
+              <Text style={styles.sectionTitle}>{section.title}</Text>
+              <TouchableOpacity onPress={() => section.songs.length > 0 && playSong(section.songs[0], section.songs)}>
+                <Text style={styles.seeAll}>Play All</Text>
+              </TouchableOpacity>
+            </View>
+            <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={{ paddingLeft: 16 }}>
+              {section.songs.slice(0, 12).map((song: Song) => (
+                <TouchableOpacity key={song.id} style={styles.trendingCard} onPress={() => playSong(song, section.songs)}>
+                  <Image source={{ uri: song.image }} style={styles.trendingImg} />
+                  <Text style={styles.trendingTitle} numberOfLines={1}>{song.title}</Text>
+                  <Text style={styles.trendingSub} numberOfLines={1}>{song.artist}</Text>
+                </TouchableOpacity>
+              ))}
+            </ScrollView>
+            {idx === 0 && section.songs.slice(0, 10).map((s: Song) => renderSongRow(s, section.songs))}
+          </View>
+        ))
       )}
-      <View style={styles.sectionHeader}><Text style={styles.sectionTitle}>Made For You</Text></View>
-      <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={{ paddingLeft: 16 }}>
-        {DAILY_MIXES.map((mix, idx) => (
-          <TouchableOpacity key={idx} style={[styles.mixCard, { borderColor: mix.color }]} onPress={() => { setActiveTab('search'); handleSearch(mix.query); }}>
-            <Image source={{ uri: mix.img }} style={styles.mixImg} /><View style={styles.mixOverlay}><Text style={styles.mixTitle}>{mix.title}</Text></View>
-          </TouchableOpacity>
-        ))}
-      </ScrollView>
-      <View style={styles.sectionHeader}><Text style={styles.sectionTitle}>Top Picks For You</Text></View>
-      {trendingSongs.map((s: Song) => renderSongRow(s, trendingSongs))}
     </ScrollView>
   );
 }
 
-export function SearchTab({ searchQuery, setSearchQuery, handleSearch, loading, searchResults, renderSongRow }: any) {
+export function SearchTab({ searchQuery, setSearchQuery, searchFilter, setSearchFilter, handleSearch, loading, searchResults, renderSongRow }: any) {
   return (
     <View style={{ flex: 1 }}>
       <View style={styles.topHeader}><Text style={styles.pageTitle}>Search</Text></View>
       <View style={styles.searchBar}>
         <Ionicons name="search" size={20} color="#9CA3AF" />
-        <TextInput style={styles.searchInput} placeholder="Search songs, artists, albums..." placeholderTextColor="#9CA3AF" value={searchQuery} onChangeText={setSearchQuery} onSubmitEditing={() => handleSearch(searchQuery)} returnKeyType="search" />
-        {searchQuery.length > 0 && <TouchableOpacity onPress={() => handleSearch(searchQuery)}><Text style={styles.goText}>Go</Text></TouchableOpacity>}
+        <TextInput
+          style={styles.searchInput}
+          placeholder="Song, singer, movie, album, lyricist..."
+          placeholderTextColor="#9CA3AF"
+          value={searchQuery}
+          onChangeText={setSearchQuery}
+          onSubmitEditing={() => handleSearch(searchQuery, searchFilter)}
+          returnKeyType="search"
+        />
+        {searchQuery.length > 0 && (
+          <TouchableOpacity onPress={() => handleSearch(searchQuery, searchFilter)}>
+            <Text style={styles.goText}>Go</Text>
+          </TouchableOpacity>
+        )}
       </View>
-      {loading ? <ActivityIndicator size="large" color="#A855F7" style={{ marginTop: 30 }} /> : searchResults.length > 0 ? (
+
+      {/* Search Category Filter Pills */}
+      <View style={{ height: 42 }}>
+        <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={{ paddingHorizontal: 16 }}>
+          {SEARCH_FILTERS.map((f) => {
+            const active = searchFilter === f.key;
+            return (
+              <TouchableOpacity
+                key={f.key}
+                onPress={() => {
+                  setSearchFilter(f.key);
+                  if (searchQuery.trim()) handleSearch(searchQuery, f.key);
+                }}
+                style={{
+                  backgroundColor: active ? '#EC4899' : '#1A132B',
+                  paddingHorizontal: 13,
+                  paddingVertical: 6,
+                  borderRadius: 16,
+                  marginRight: 8,
+                  height: 32,
+                }}
+              >
+                <Text style={{ color: '#FFF', fontSize: 12, fontWeight: active ? 'bold' : '500' }}>{f.label}</Text>
+              </TouchableOpacity>
+            );
+          })}
+        </ScrollView>
+      </View>
+
+      {loading ? (
+        <ActivityIndicator size="large" color="#A855F7" style={{ marginTop: 30 }} />
+      ) : searchResults.length > 0 ? (
         <FlatList data={searchResults} keyExtractor={(item: Song) => item.id} renderItem={({ item }) => renderSongRow(item, searchResults)} contentContainerStyle={{ paddingBottom: 140 }} />
       ) : (
         <ScrollView contentContainerStyle={{ padding: 16 }}>
-          <Text style={styles.sectionTitle}>Popular Searches</Text>
-          {POPULAR_SEARCHES.map((item, i) => (
-            <TouchableOpacity key={i} style={styles.popularRow} onPress={() => handleSearch(item.name)}>
-              <Image source={{ uri: item.img }} style={styles.popularImg} /><Text style={styles.popularName}>{item.name}</Text><Ionicons name="chevron-forward" size={20} color="#9CA3AF" />
+          <Text style={styles.sectionTitle}>Browse Charts & Genres</Text>
+          {QUICK_DISCOVER.map((item, i) => (
+            <TouchableOpacity key={i} style={styles.popularRow} onPress={() => handleSearch(item.q, 'all')}>
+              <Ionicons name="musical-notes" size={22} color="#C084FC" />
+              <Text style={styles.popularName}>{item.name}</Text>
+              <Ionicons name="chevron-forward" size={20} color="#9CA3AF" />
             </TouchableOpacity>
           ))}
         </ScrollView>
@@ -141,7 +221,7 @@ export function ProfileTab({ setShowEqualizer, eqPreset, setShowSpotifyModal }: 
       <View style={styles.profileHero}>
         <View style={styles.logoCircle}><Ionicons name="headset" size={44} color="#EC4899" /></View>
         <Text style={styles.brandTextLarge}>Music<Text style={{ color: '#EC4899' }}>On</Text></Text>
-        <Text style={styles.tagline}>Your Music. Your Playlist. Your Freedom.</Text><Text style={styles.versionTag}>Version 2.1.0 - Ad-Free</Text>
+        <Text style={styles.tagline}>Your Music. Your Playlist. Your Freedom.</Text><Text style={styles.versionTag}>Version 2.2.0 - Ad-Free</Text>
       </View>
       <TouchableOpacity style={styles.settingItem} onPress={() => setShowEqualizer(true)}>
         <Ionicons name="options" size={22} color="#A855F7" />
