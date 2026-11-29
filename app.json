@@ -2,11 +2,16 @@
   "expo": {
     "name": "MusicOn",
     "slug": "musicon",
-    "version": "1.0.2",
+    "version": "2.0.0",
     "orientation": "portrait",
     "userInterfaceStyle": "dark",
+    "icon": "./assets/icon.png",
     "android": {
       "package": "com.suvankar.musicon",
+      "adaptiveIcon": {
+        "foregroundImage": "./assets/icon.png",
+        "backgroundColor": "#0B0714"
+      },
       "permissions": [
         "android.permission.INTERNET",
         "android.permission.WAKE_LOCK",
