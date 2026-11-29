@@ -2,7 +2,7 @@ import React from 'react';
 import { Text, View, TextInput, FlatList, ScrollView, TouchableOpacity, Image, ActivityIndicator, Linking } from 'react-native';
 import { Ionicons } from '@expo/vector-icons';
 import { styles } from './styles';
-import { Song, CustomPlaylist } from './api';
+import { Song, AlbumItem, CustomPlaylist } from './api';
 
 const HOME_CATEGORIES = ['All', 'Old Classics', 'Hindi', 'Bengali', 'English', 'Punjabi', 'South', 'Bihari', 'Phonk'];
 
@@ -15,18 +15,17 @@ const SEARCH_FILTERS: { key: 'all' | 'song' | 'artist' | 'album' | 'lyricist'; l
 ];
 
 const QUICK_DISCOVER = [
+  { name: 'New & Upcoming Releases 2026', q: 'New Release Songs 2026' },
   { name: 'Golden Era Hindi (Kishore, Lata, Rafi)', q: 'Kishore Kumar Lata Mangeshkar Old Hits' },
   { name: 'Bengali Swarnajug (Hemanta, Manna Dey)', q: 'Hemanta Mukherjee Manna Dey Old Hits' },
   { name: 'Top 50 Global & India Hits', q: 'Top 50 India Global Hits' },
-  { name: 'English 80s & 90s Retro Classics', q: '80s 90s English Classic Hits' },
-  { name: 'Arijit Singh Hits', q: 'Arijit Singh Best Songs' },
-  { name: 'Trending Phonk', q: 'Trending Phonk Bass' },
+  { name: 'Trending Phonk & Drift', q: 'Trending Phonk Bass' },
   { name: 'Punjabi & Pakistani Hits', q: 'Punjabi Coke Studio Hits' },
   { name: 'South Indian Blockbusters', q: 'Tamil Telugu Hit Songs' },
   { name: 'Bihari & Bhojpuri Hits', q: 'Bhojpuri Hit Songs' },
 ];
 
-export function HomeTab({ setActiveTab, setShowSpotifyModal, homeCategory, loadCategoryFeed, homeSections, playSong, loading, renderSongRow }: any) {
+export function HomeTab({ setActiveTab, setShowSpotifyModal, homeCategory, loadCategoryFeed, homeAlbums, openAlbum, homeSections, playSong, loading, renderSongRow }: any) {
   return (
     <ScrollView contentContainerStyle={{ paddingBottom: 140 }}>
       <View style={styles.topHeader}>
@@ -44,19 +43,7 @@ export function HomeTab({ setActiveTab, setShowSpotifyModal, homeCategory, loadC
         {HOME_CATEGORIES.map((cat) => {
           const active = homeCategory === cat;
           return (
-            <TouchableOpacity
-              key={cat}
-              onPress={() => loadCategoryFeed(cat)}
-              style={{
-                backgroundColor: active ? '#9333EA' : '#1A132B',
-                paddingHorizontal: 14,
-                paddingVertical: 7,
-                borderRadius: 20,
-                marginRight: 8,
-                borderWidth: 1,
-                borderColor: active ? '#C084FC' : '#2D1B4E',
-              }}
-            >
+            <TouchableOpacity key={cat} onPress={() => loadCategoryFeed(cat)} style={{ backgroundColor: active ? '#9333EA' : '#1A132B', paddingHorizontal: 14, paddingVertical: 7, borderRadius: 20, marginRight: 8, borderWidth: 1, borderColor: active ? '#C084FC' : '#2D1B4E' }}>
               <Text style={{ color: '#FFF', fontWeight: active ? 'bold' : '500', fontSize: 13 }}>{cat}</Text>
             </TouchableOpacity>
           );
@@ -65,8 +52,8 @@ export function HomeTab({ setActiveTab, setShowSpotifyModal, homeCategory, loadC
 
       <View style={styles.heroCard}>
         <View style={{ flex: 1 }}>
-          <Text style={styles.heroGreet}>{homeCategory === 'Old Classics' ? 'Golden Era & Retro' : 'Top 50 & Latest Charts'}</Text>
-          <Text style={styles.heroTitle}>Play {homeCategory === 'All' ? 'All Languages' : homeCategory}{'\n'}Evergreen & Hits</Text>
+          <Text style={styles.heroGreet}>New Releases & Top 50</Text>
+          <Text style={styles.heroTitle}>{homeCategory === 'All' ? 'All Languages' : homeCategory}{'\n'}Albums & Hits</Text>
           <TouchableOpacity style={styles.heroPlayBtn} onPress={() => homeSections[0]?.songs?.length > 0 && playSong(homeSections[0].songs[0], homeSections[0].songs)}>
             <Ionicons name="play" size={18} color="#FFF" /><Text style={styles.heroPlayText}>Play Now</Text>
           </TouchableOpacity>
@@ -77,51 +64,54 @@ export function HomeTab({ setActiveTab, setShowSpotifyModal, homeCategory, loadC
       {loading ? (
         <ActivityIndicator size="large" color="#A855F7" style={{ marginVertical: 40 }} />
       ) : (
-        homeSections.map((section: { title: string; songs: Song[] }, idx: number) => (
-          <View key={idx}>
-            <View style={styles.sectionHeader}>
-              <Text style={styles.sectionTitle}>{section.title}</Text>
-              <TouchableOpacity onPress={() => section.songs.length > 0 && playSong(section.songs[0], section.songs)}>
-                <Text style={styles.seeAll}>Play All</Text>
-              </TouchableOpacity>
+        <>
+          {homeAlbums.map((group: { title: string; albums: AlbumItem[] }, i: number) => (
+            <View key={`al_${i}`}>
+              <View style={styles.sectionHeader}><Text style={styles.sectionTitle}>{group.title}</Text></View>
+              <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={{ paddingLeft: 16 }}>
+                {group.albums.map((al: AlbumItem) => (
+                  <TouchableOpacity key={al.id} style={styles.trendingCard} onPress={() => openAlbum(al)}>
+                    <Image source={{ uri: al.image }} style={[styles.trendingImg, { borderWidth: 1, borderColor: '#7E22CE' }]} />
+                    <Text style={styles.trendingTitle} numberOfLines={1}>{al.title}</Text>
+                    <Text style={styles.trendingSub} numberOfLines={1}>{al.subtitle}</Text>
+                  </TouchableOpacity>
+                ))}
+              </ScrollView>
             </View>
-            <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={{ paddingLeft: 16 }}>
-              {section.songs.slice(0, 12).map((song: Song) => (
-                <TouchableOpacity key={song.id} style={styles.trendingCard} onPress={() => playSong(song, section.songs)}>
-                  <Image source={{ uri: song.image }} style={styles.trendingImg} />
-                  <Text style={styles.trendingTitle} numberOfLines={1}>{song.title}</Text>
-                  <Text style={styles.trendingSub} numberOfLines={1}>{song.artist}</Text>
-                </TouchableOpacity>
-              ))}
-            </ScrollView>
-            {(idx === 0 || section.title.includes('Old Classics')) && section.songs.slice(0, 8).map((s: Song) => renderSongRow(s, section.songs))}
-          </View>
-        ))
+          ))}
+
+          {homeSections.map((section: { title: string; songs: Song[] }, idx: number) => (
+            <View key={`sec_${idx}`}>
+              <View style={styles.sectionHeader}>
+                <Text style={styles.sectionTitle}>{section.title}</Text>
+                <TouchableOpacity onPress={() => section.songs.length > 0 && playSong(section.songs[0], section.songs)}><Text style={styles.seeAll}>Play All</Text></TouchableOpacity>
+              </View>
+              <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={{ paddingLeft: 16 }}>
+                {section.songs.slice(0, 12).map((song: Song) => (
+                  <TouchableOpacity key={song.id} style={styles.trendingCard} onPress={() => playSong(song, section.songs)}>
+                    <Image source={{ uri: song.image }} style={styles.trendingImg} />
+                    <Text style={styles.trendingTitle} numberOfLines={1}>{song.title}</Text>
+                    <Text style={styles.trendingSub} numberOfLines={1}>{song.artist}</Text>
+                  </TouchableOpacity>
+                ))}
+              </ScrollView>
+              {(idx === 0 || section.title.includes('Old Classics')) && section.songs.slice(0, 8).map((s: Song) => renderSongRow(s, section.songs))}
+            </View>
+          ))}
+        </>
       )}
     </ScrollView>
   );
 }
 
-export function SearchTab({ searchQuery, setSearchQuery, searchFilter, setSearchFilter, handleSearch, loading, searchResults, renderSongRow }: any) {
+export function SearchTab({ searchQuery, setSearchQuery, suggestions, playSong, searchFilter, setSearchFilter, handleSearch, loading, searchResults, renderSongRow }: any) {
   return (
     <View style={{ flex: 1 }}>
       <View style={styles.topHeader}><Text style={styles.pageTitle}>Search</Text></View>
       <View style={styles.searchBar}>
         <Ionicons name="search" size={20} color="#9CA3AF" />
-        <TextInput
-          style={styles.searchInput}
-          placeholder="Song, singer, movie, album, lyricist..."
-          placeholderTextColor="#9CA3AF"
-          value={searchQuery}
-          onChangeText={setSearchQuery}
-          onSubmitEditing={() => handleSearch(searchQuery, searchFilter)}
-          returnKeyType="search"
-        />
-        {searchQuery.length > 0 && (
-          <TouchableOpacity onPress={() => handleSearch(searchQuery, searchFilter)}>
-            <Text style={styles.goText}>Go</Text>
-          </TouchableOpacity>
-        )}
+        <TextInput style={styles.searchInput} placeholder="Song, singer, movie, album, lyricist..." placeholderTextColor="#9CA3AF" value={searchQuery} onChangeText={setSearchQuery} onSubmitEditing={() => handleSearch(searchQuery, searchFilter)} returnKeyType="search" />
+        {searchQuery.length > 0 && <TouchableOpacity onPress={() => handleSearch(searchQuery, searchFilter)}><Text style={styles.goText}>Go</Text></TouchableOpacity>}
       </View>
 
       <View style={{ height: 42 }}>
@@ -129,21 +119,7 @@ export function SearchTab({ searchQuery, setSearchQuery, searchFilter, setSearch
           {SEARCH_FILTERS.map((f) => {
             const active = searchFilter === f.key;
             return (
-              <TouchableOpacity
-                key={f.key}
-                onPress={() => {
-                  setSearchFilter(f.key);
-                  if (searchQuery.trim()) handleSearch(searchQuery, f.key);
-                }}
-                style={{
-                  backgroundColor: active ? '#EC4899' : '#1A132B',
-                  paddingHorizontal: 13,
-                  paddingVertical: 6,
-                  borderRadius: 16,
-                  marginRight: 8,
-                  height: 32,
-                }}
-              >
+              <TouchableOpacity key={f.key} onPress={() => { setSearchFilter(f.key); if (searchQuery.trim()) handleSearch(searchQuery, f.key); }} style={{ backgroundColor: active ? '#EC4899' : '#1A132B', paddingHorizontal: 13, paddingVertical: 6, borderRadius: 16, marginRight: 8, height: 32 }}>
                 <Text style={{ color: '#FFF', fontSize: 12, fontWeight: active ? 'bold' : '500' }}>{f.label}</Text>
               </TouchableOpacity>
             );
@@ -151,18 +127,26 @@ export function SearchTab({ searchQuery, setSearchQuery, searchFilter, setSearch
         </ScrollView>
       </View>
 
-      {loading ? (
-        <ActivityIndicator size="large" color="#A855F7" style={{ marginTop: 30 }} />
-      ) : searchResults.length > 0 ? (
+      {suggestions.length > 0 && (
+        <View style={{ backgroundColor: '#160E26', marginHorizontal: 16, borderRadius: 12, padding: 8, borderWidth: 1, borderColor: '#3B2667', marginBottom: 8 }}>
+          {suggestions.map((sg: any, idx: number) => (
+            <TouchableOpacity key={idx} style={{ flexDirection: 'row', alignItems: 'center', paddingVertical: 8, paddingHorizontal: 6, borderBottomWidth: 0.5, borderBottomColor: '#23173D' }} onPress={() => (sg.song ? playSong(sg.song, [sg.song]) : handleSearch(sg.text, searchFilter))}>
+              <Ionicons name={sg.song ? 'play-circle' : 'search-outline'} size={18} color={sg.song ? '#22C55E' : '#C084FC'} />
+              <Text style={{ color: '#FFF', flex: 1, marginLeft: 10, fontSize: 13 }} numberOfLines={1}>{sg.text}</Text>
+              <Text style={{ color: '#9CA3AF', fontSize: 10 }}>{sg.type}</Text>
+            </TouchableOpacity>
+          ))}
+        </View>
+      )}
+
+      {loading ? <ActivityIndicator size="large" color="#A855F7" style={{ marginTop: 30 }} /> : searchResults.length > 0 ? (
         <FlatList data={searchResults} keyExtractor={(item: Song) => item.id} renderItem={({ item }) => renderSongRow(item, searchResults)} contentContainerStyle={{ paddingBottom: 140 }} />
       ) : (
         <ScrollView contentContainerStyle={{ padding: 16 }}>
-          <Text style={styles.sectionTitle}>Old Classics & Trending Charts</Text>
+          <Text style={styles.sectionTitle}>Discover New & Evergreen</Text>
           {QUICK_DISCOVER.map((item, i) => (
             <TouchableOpacity key={i} style={styles.popularRow} onPress={() => handleSearch(item.q, 'all')}>
-              <Ionicons name="musical-notes" size={22} color="#C084FC" />
-              <Text style={styles.popularName}>{item.name}</Text>
-              <Ionicons name="chevron-forward" size={20} color="#9CA3AF" />
+              <Ionicons name="musical-notes" size={22} color="#C084FC" /><Text style={styles.popularName}>{item.name}</Text><Ionicons name="chevron-forward" size={20} color="#9CA3AF" />
             </TouchableOpacity>
           ))}
         </ScrollView>
@@ -171,7 +155,7 @@ export function SearchTab({ searchQuery, setSearchQuery, searchFilter, setSearch
   );
 }
 
-export function LibraryTab({ setShowSpotifyModal, setShowCreatePlaylist, setSelectedPlaylist, likedSongs, customPlaylists }: any) {
+export function LibraryTab({ setShowSpotifyModal, setShowCreatePlaylist, setSelectedPlaylist, likedSongs, historySongs, customPlaylists }: any) {
   return (
     <ScrollView contentContainerStyle={{ paddingBottom: 140 }}>
       <View style={styles.topHeader}>
@@ -188,6 +172,11 @@ export function LibraryTab({ setShowSpotifyModal, setShowCreatePlaylist, setSele
       <TouchableOpacity style={styles.libraryCard} onPress={() => setSelectedPlaylist({ id: 'liked', name: 'Liked Songs', cover: '', songs: likedSongs })}>
         <View style={styles.likedIconBox}><Ionicons name="heart" size={28} color="#FFF" /></View>
         <View style={{ flex: 1, marginLeft: 14 }}><Text style={styles.libTitle}>Liked Songs</Text><Text style={styles.libSub}>{likedSongs.length} songs</Text></View>
+        <Ionicons name="chevron-forward" size={20} color="#9CA3AF" />
+      </TouchableOpacity>
+      <TouchableOpacity style={styles.libraryCard} onPress={() => setSelectedPlaylist({ id: 'history', name: 'Recently Played', cover: '', songs: historySongs })}>
+        <View style={[styles.likedIconBox, { backgroundColor: '#EC4899' }]}><Ionicons name="time" size={28} color="#FFF" /></View>
+        <View style={{ flex: 1, marginLeft: 14 }}><Text style={styles.libTitle}>Listening History</Text><Text style={styles.libSub}>{historySongs.length} recently played</Text></View>
         <Ionicons name="chevron-forward" size={20} color="#9CA3AF" />
       </TouchableOpacity>
       {customPlaylists.map((pl: CustomPlaylist) => (
@@ -214,17 +203,22 @@ export function DownloadsTab({ downloads, renderSongRow }: any) {
   );
 }
 
-export function ProfileTab({ setShowEqualizer, eqPreset, setShowSpotifyModal }: any) {
+export function ProfileTab({ setShowEqualizer, eqPreset, setShowSpotifyModal, sleepMinutes, setSleepMinutes }: any) {
   return (
     <ScrollView contentContainerStyle={{ padding: 16, paddingBottom: 140 }}>
       <View style={styles.profileHero}>
         <View style={styles.logoCircle}><Ionicons name="headset" size={44} color="#EC4899" /></View>
         <Text style={styles.brandTextLarge}>Music<Text style={{ color: '#EC4899' }}>On</Text></Text>
-        <Text style={styles.tagline}>Your Music. Your Playlist. Your Freedom.</Text><Text style={styles.versionTag}>Version 2.2.0 - Ad-Free</Text>
+        <Text style={styles.tagline}>Your Music. Your Playlist. Your Freedom.</Text><Text style={styles.versionTag}>Version 3.0.0 - Joytify Edition</Text>
       </View>
       <TouchableOpacity style={styles.settingItem} onPress={() => setShowEqualizer(true)}>
         <Ionicons name="options" size={22} color="#A855F7" />
         <View style={{ flex: 1, marginLeft: 14 }}><Text style={styles.settingTitle}>Equalizer & Playback</Text><Text style={styles.settingSub}>5-Band Audio Equalizer ({eqPreset})</Text></View>
+        <Ionicons name="chevron-forward" size={20} color="#9CA3AF" />
+      </TouchableOpacity>
+      <TouchableOpacity style={styles.settingItem} onPress={() => setSleepMinutes(sleepMinutes ? null : 30)}>
+        <Ionicons name="moon" size={22} color="#3B82F6" />
+        <View style={{ flex: 1, marginLeft: 14 }}><Text style={styles.settingTitle}>Sleep Timer</Text><Text style={styles.settingSub}>{sleepMinutes ? `Active: Stops in ${sleepMinutes} mins (Tap to cancel)` : 'Tap to set 30 min auto-stop timer'}</Text></View>
         <Ionicons name="chevron-forward" size={20} color="#9CA3AF" />
       </TouchableOpacity>
       <TouchableOpacity style={styles.settingItem} onPress={() => setShowSpotifyModal(true)}>
@@ -237,4 +231,4 @@ export function ProfileTab({ setShowEqualizer, eqPreset, setShowSpotifyModal }: 
       </TouchableOpacity>
     </ScrollView>
   );
-}
+          }
