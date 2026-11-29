@@ -43,8 +43,7 @@ export default function App() {
   const [downloadingIds, setDownloadingIds] = useState<string[]>([]);
 
   const [currentSong, setCurrentSong] = useState<Song | null>(null);
-  const [audioSource, setAudioSource] = useState<string | null>(null);
-  const player = useAudioPlayer(audioSource);
+  const player = useAudioPlayer(null);
   const status = useAudioPlayerStatus(player);
 
   useEffect(() => {
@@ -101,7 +100,7 @@ export default function App() {
                 item.primaryArtists ||
                 'Unknown Artist',
               image: bestImg,
-              url: bestAudio,
+              url: bestAudio.replace(/^http:\/\//i, 'https://'),
             };
           });
           const valid = mapped.filter((s) => s.url !== '');
@@ -159,11 +158,13 @@ export default function App() {
     try {
       const offlineVersion = downloads.find((d) => d.id === song.id);
       const sourceUri = offlineVersion?.localUri ? offlineVersion.localUri : song.url;
+      if (!sourceUri) {
+        Alert.alert('Error', 'Ei gan-tir audio link paoa jayni.');
+        return;
+      }
       setCurrentSong(song);
-      setAudioSource(sourceUri);
-      setTimeout(() => {
-        player.play();
-      }, 200);
+      player.replace(sourceUri);
+      player.play();
     } catch (error) {
       Alert.alert('Playback Error', 'Gan-ti play kora jacche na.');
     }
@@ -173,10 +174,14 @@ export default function App() {
     if (!currentSong) {
       return;
     }
-    if (status.playing) {
-      player.pause();
-    } else {
-      player.play();
+    try {
+      if (status.playing) {
+        player.pause();
+      } else {
+        player.play();
+      }
+    } catch (e) {
+      // Ignore toggle error
     }
   };
 
@@ -460,3 +465,4 @@ const styles = StyleSheet.create({
     alignItems: 'center',
   },
 });
+        
