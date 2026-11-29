@@ -6,17 +6,20 @@ import AsyncStorage from '@react-native-async-storage/async-storage';
 import { Ionicons } from '@expo/vector-icons';
 import { styles } from './styles';
 import { AppModals } from './Modals';
-import { Song, CustomPlaylist, searchTracksAPI, fetchSpotifyPlaylistTracks } from './api';
+import { Song, AlbumItem, CustomPlaylist, searchTracksAPI, searchAlbumsAPI, fetchAlbumSongs, getSearchSuggestions, fetchSongLyrics, fetchSpotifyPlaylistTracks } from './api';
 import { HomeTab, SearchTab, LibraryTab, DownloadsTab, ProfileTab } from './Screens';
 
 export default function App() {
   const [activeTab, setActiveTab] = useState<'home' | 'search' | 'library' | 'downloads' | 'profile'>('home');
   const [searchQuery, setSearchQuery] = useState('');
   const [searchFilter, setSearchFilter] = useState<'all' | 'song' | 'artist' | 'album' | 'lyricist'>('all');
+  const [suggestions, setSuggestions] = useState<{ text: string; type: string; song?: Song }[]>([]);
   const [homeCategory, setHomeCategory] = useState('All');
+  const [homeAlbums, setHomeAlbums] = useState<{ title: string; albums: AlbumItem[] }[]>([]);
   const [homeSections, setHomeSections] = useState<{ title: string; songs: Song[] }[]>([]);
   const [searchResults, setSearchResults] = useState<Song[]>([]);
   const [likedSongs, setLikedSongs] = useState<Song[]>([]);
+  const [historySongs, setHistorySongs] = useState<Song[]>([]);
   const [customPlaylists, setCustomPlaylists] = useState<CustomPlaylist[]>([]);
   const [downloads, setDownloads] = useState<Song[]>([]);
   const [loading, setLoading] = useState(false);
@@ -41,12 +44,15 @@ export default function App() {
   const [eqEnabled, setEqEnabled] = useState(true);
   const [eqPreset, setEqPreset] = useState('Custom');
   const [eqBands, setEqBands] = useState([65, 50, 75, 60, 80]);
+  const [lyricsText, setLyricsText] = useState<string | null>(null);
+  const [sleepMinutes, setSleepMinutes] = useState<number | null>(null);
 
   const player = useAudioPlayer(null);
   const status = useAudioPlayerStatus(player);
 
   useEffect(() => {
     const onBackPress = () => {
+      if (lyricsText) { setLyricsText(null); return true; }
       if (showCreatePlaylist) { setShowCreatePlaylist(false); return true; }
       if (songToAdd) { setSongToAdd(null); return true; }
       if (showSpotifyModal) { setShowSpotifyModal(false); return true; }
@@ -58,7 +64,17 @@ export default function App() {
     };
     const sub = BackHandler.addEventListener('hardwareBackPress', onBackPress);
     return () => sub.remove();
-  }, [showCreatePlaylist, songToAdd, showSpotifyModal, showEqualizer, showFullPlayer, selectedPlaylist, activeTab]);
+  }, [lyricsText, showCreatePlaylist, songToAdd, showSpotifyModal, showEqualizer, showFullPlayer, selectedPlaylist, activeTab]);
+
+  useEffect(() => {
+    if (!sleepMinutes) return;
+    const timer = setTimeout(() => {
+      try { player.pause(); } catch (e) {}
+      setSleepMinutes(null);
+      Alert.alert('Sleep Timer', 'Timer shesh howay playback pause kora hoyeche.');
+    }, sleepMinutes * 60 * 1000);
+    return () => clearTimeout(timer);
+  }, [sleepMinutes]);
 
   useEffect(() => {
     setAudioModeAsync({ playsInSilentMode: true, shouldPlayInBackground: true }).catch(() => {});
@@ -67,86 +83,98 @@ export default function App() {
         const l = await AsyncStorage.getItem('@musicon_likes');
         const d = await AsyncStorage.getItem('@musicon_downloads');
         const p = await AsyncStorage.getItem('@musicon_playlists');
+        const h = await AsyncStorage.getItem('@musicon_history');
         if (l) setLikedSongs(JSON.parse(l));
         if (d) setDownloads(JSON.parse(d));
         if (p) setCustomPlaylists(JSON.parse(p));
+        if (h) setHistorySongs(JSON.parse(h));
       } catch (e) {}
     })();
     loadCategoryFeed('All');
   }, []);
 
+  useEffect(() => {
+    if (!searchQuery.trim()) { setSuggestions([]); return; }
+    const t = setTimeout(async () => {
+      const sugg = await getSearchSuggestions(searchQuery);
+      setSuggestions(sugg);
+    }, 300);
+    return () => clearTimeout(t);
+  }, [searchQuery]);
+
   const loadCategoryFeed = async (cat: string) => {
     setHomeCategory(cat);
     setLoading(true);
-    const configs: Record<string, { title: string; query: string; limit: number }[]> = {
+    const albumQueries: Record<string, { title: string; query: string }[]> = {
       All: [
-        { title: 'Top 50 Global & India Hits', query: 'Top 50 India Hits 2026', limit: 25 },
-        { title: 'Latest Hindi & Bollywood Trending', query: 'Latest Bollywood Hindi Hits', limit: 15 },
-        { title: 'Golden Era Old Classics (All Languages)', query: 'Kishore Kumar Lata Hemanta Old Classics', limit: 20 },
+        { title: 'New Releases & Upcoming Albums (Hindi)', query: 'New Hindi Movie Albums 2026' },
+        { title: 'New Bengali & South Albums', query: 'Latest Bengali Tamil Movie Albums 2026' },
+      ],
+      Hindi: [{ title: 'Latest & Upcoming Hindi Movie Albums', query: 'New Bollywood Movie Albums 2026' }],
+      Bengali: [{ title: 'Latest & Upcoming Bengali Albums', query: 'New Bengali Movie Albums' }],
+      English: [{ title: 'New Global English Albums', query: 'New English Pop Albums 2026' }],
+      Punjabi: [{ title: 'New Punjabi & Pakistani Albums', query: 'Latest Punjabi Albums 2026' }],
+      South: [{ title: 'Latest South Movie Albums', query: 'New Tamil Telugu Movie Albums 2026' }],
+      Bihari: [{ title: 'New Bhojpuri & Bihari Albums', query: 'Latest Bhojpuri Albums 2026' }],
+      'Old Classics': [{ title: 'Golden Era Evergreen Movie Albums', query: 'Kishore Kumar Lata Old Movie Albums' }],
+      Phonk: [{ title: 'Trending Phonk & Drift Albums', query: 'Brazilian Phonk Album' }],
+    };
+
+    const songConfigs: Record<string, { title: string; query: string; limit: number }[]> = {
+      All: [
+        { title: 'Top 50 Global & India Trending', query: 'Top 50 India Hits 2026', limit: 25 },
+        { title: 'New & Upcoming Releases (All Languages)', query: 'New Release Songs Hindi Bengali English 2026', limit: 20 },
+        { title: 'Latest Hindi & Bollywood Hits', query: 'Latest Bollywood Hindi Hits', limit: 15 },
+        { title: 'Golden Era Old Classics (All Languages)', query: 'Kishore Kumar Lata Hemanta Old Classics', limit: 15 },
         { title: 'Latest Bengali Hits', query: 'Latest Bengali Songs Arijit Anupam', limit: 15 },
-        { title: 'Trending Phonk & Bass', query: 'Brazilian Phonk Drift Bass', limit: 15 },
         { title: 'Punjabi & Pakistani Chartbusters', query: 'Latest Punjabi Pakistani Coke Studio Hits', limit: 15 },
         { title: 'South Indian Hits (Tamil & Telugu)', query: 'Latest Tamil Telugu Anirudh Hits', limit: 15 },
         { title: 'Bihari & Bhojpuri Trending', query: 'Latest Bhojpuri Bihari Hit Songs', limit: 15 },
-        { title: 'English Pop & All-Time Classics', query: 'Top English Pop Classics Hits', limit: 15 },
+        { title: 'Trending Phonk & Bass', query: 'Brazilian Phonk Drift Bass', limit: 15 },
       ],
       'Old Classics': [
-        { title: 'Hindi Golden Era (Kishore, Lata, Rafi, Mukesh)', query: 'Kishore Kumar Lata Mangeshkar Mohammed Rafi Old Hits', limit: 25 },
-        { title: 'Bengali Swarnajug (Hemanta, Manna Dey, Sandhya)', query: 'Hemanta Mukherjee Manna Dey Bengali Old Classics', limit: 25 },
-        { title: 'English 70s, 80s & 90s Evergreen Classics', query: '80s 90s English Classic Hits', limit: 20 },
-        { title: 'Punjabi, Ghazal & South Retro Classics', query: 'Jagjit Singh Ghazal Old South Classics', limit: 20 },
+        { title: 'Hindi Golden Era (Kishore, Lata, Rafi)', query: 'Kishore Kumar Lata Mohammed Rafi Old Hits', limit: 25 },
+        { title: 'Bengali Swarnajug (Hemanta, Manna Dey)', query: 'Hemanta Mukherjee Manna Dey Old Classics', limit: 25 },
+        { title: 'English 70s, 80s & 90s Retro Classics', query: '80s 90s English Classic Hits', limit: 20 },
       ],
-      Hindi: [
-        { title: 'Top 50 Latest Hindi Songs', query: 'Top 50 Hindi Bollywood Songs', limit: 25 },
-        { title: 'Hindi Old Classics (60s - 90s)', query: 'Bollywood 90s 80s 70s Evergreen Songs', limit: 25 },
-      ],
-      Bengali: [
-        { title: 'Top 50 Latest Bengali Hits', query: 'Top Bengali Movie Songs Modern', limit: 25 },
-        { title: 'Bengali Old Classics (Swarnajug)', query: 'Bengali Old Movie Songs Kishore Hemanta', limit: 25 },
-      ],
-      English: [
-        { title: 'Top 50 English Global', query: 'Top 50 Global English Hits', limit: 25 },
-        { title: 'English All-Time Retro Classics', query: 'English All Time Greatest Classic Songs', limit: 25 },
-      ],
-      Punjabi: [
-        { title: 'Latest Punjabi & Pakistani Hits', query: 'Latest Punjabi Diljit AP Dhillon Atif', limit: 25 },
-        { title: 'Old Punjabi & Sufi Classics', query: 'Nusrat Fateh Ali Khan Old Punjabi Hits', limit: 20 },
-      ],
-      South: [
-        { title: 'Latest South (Tamil/Telugu/Malayalam)', query: 'Latest South Indian Hit Songs', limit: 25 },
-        { title: 'Old South Classics (Ilaiyaraaja & SPB)', query: 'Ilaiyaraaja SP Balasubrahmanyam Old Hits', limit: 20 },
-      ],
-      Bihari: [
-        { title: 'Top 50 Bihari & Bhojpuri Hits', query: 'Top Bhojpuri Bihari Trending Songs', limit: 25 },
-        { title: 'Bhojpuri & Maithili Folk Classics', query: 'Old Bhojpuri Maithili Folk Songs', limit: 20 },
-      ],
-      Phonk: [
-        { title: 'Trending Phonk & Gym Bass', query: 'Phonk Aggressive Drift Gym Mix', limit: 30 },
-      ],
+      Hindi: [{ title: 'Top 50 New & Trending Hindi', query: 'Latest Hindi Bollywood Hits 2026', limit: 30 }],
+      Bengali: [{ title: 'Top 50 New & Trending Bengali', query: 'Latest Bengali Hit Songs 2026', limit: 30 }],
+      English: [{ title: 'Top 50 New Global English', query: 'Top 50 Global English Hits 2026', limit: 30 }],
+      Punjabi: [{ title: 'Top 50 Punjabi & Pakistani', query: 'Latest Punjabi Diljit AP Dhillon Atif', limit: 30 }],
+      South: [{ title: 'Top 50 South (Tamil/Telugu/Malayalam)', query: 'Latest South Indian Hit Songs 2026', limit: 30 }],
+      Bihari: [{ title: 'Top 50 Bihari & Bhojpuri', query: 'Top Bhojpuri Bihari Trending Songs', limit: 30 }],
+      Phonk: [{ title: 'Trending Phonk & Gym Bass', query: 'Phonk Aggressive Drift Gym Mix', limit: 30 }],
     };
 
-    const list = configs[cat] || configs.All;
-    const loaded = await Promise.all(
-      list.map(async (item) => ({
-        title: item.title,
-        songs: await searchTracksAPI(item.query, item.limit),
-      }))
-    );
-    const valid = loaded.filter((sec) => sec.songs.length > 0);
-    setHomeSections(valid);
-    if (valid.length > 0) setQueue(valid[0].songs);
+    const [loadedAlbums, loadedSongs] = await Promise.all([
+      Promise.all((albumQueries[cat] || albumQueries.All).map(async (a) => ({ title: a.title, albums: await searchAlbumsAPI(a.query, 10) }))),
+      Promise.all((songConfigs[cat] || songConfigs.All).map(async (s) => ({ title: s.title, songs: await searchTracksAPI(s.query, s.limit) }))),
+    ]);
+
+    setHomeAlbums(loadedAlbums.filter((a) => a.albums.length > 0));
+    const validSongs = loadedSongs.filter((s) => s.songs.length > 0);
+    setHomeSections(validSongs);
+    if (validSongs.length > 0) setQueue(validSongs[0].songs);
     setLoading(false);
+  };
+
+  const openAlbum = async (album: AlbumItem) => {
+    setLoading(true);
+    const songs = await fetchAlbumSongs(album.id, album.title);
+    setLoading(false);
+    setSelectedPlaylist({ id: album.id, name: album.title, cover: album.image, songs });
   };
 
   const handleSearch = async (q: string, f = searchFilter) => {
     setSearchQuery(q);
+    setSuggestions([]);
     if (!q.trim()) return;
     setLoading(true);
     setSearchResults(await searchTracksAPI(q, 30, f));
     setLoading(false);
   };
 
-  const playSong = (song: Song, listContext?: Song[]) => {
+  const playSong = async (song: Song, listContext?: Song[]) => {
     try {
       if (listContext && listContext.length > 0) setQueue(listContext);
       const offline = downloads.find((d) => d.id === song.id);
@@ -155,17 +183,31 @@ export default function App() {
       setCurrentSong(song);
       player.replace(src);
       player.play();
+
+      const updatedHist = [song, ...historySongs.filter((h) => h.id !== song.id)].slice(0, 40);
+      setHistorySongs(updatedHist);
+      AsyncStorage.setItem('@musicon_history', JSON.stringify(updatedHist)).catch(() => {});
     } catch (e) {
       Alert.alert('Playback Error', 'Gan-ti play kora jacche na.');
     }
   };
 
+  const startSimilarRadio = async (song: Song) => {
+    const similar = await searchTracksAPI(`${song.artist.split(',')[0]} similar hits`, 20);
+    if (similar.length > 0) {
+      setQueue([song, ...similar.filter((s) => s.id !== song.id)]);
+      Alert.alert('Radio Started', `${song.artist.split(',')[0]}-er moto gan queue-te add hoyeche!`);
+    }
+  };
+
+  const openLyrics = async (song: Song) => {
+    setLyricsText('Lyrics load hocche...');
+    setLyricsText(await fetchSongLyrics(song.title, song.artist));
+  };
+
   const seekToPosition = (seconds: number) => {
     if (!currentSong) return;
-    try {
-      const total = status.duration || currentSong.duration || 210;
-      player.seekTo(Math.max(0, Math.min(seconds, total)));
-    } catch (e) {}
+    try { player.seekTo(Math.max(0, Math.min(seconds, status.duration || currentSong.duration || 210))); } catch (e) {}
   };
 
   const skipBy = (delta: number) => seekToPosition((status.currentTime || 0) + delta);
@@ -216,10 +258,7 @@ export default function App() {
 
   const addSongToPlaylist = async (playlistId: string) => {
     if (!songToAdd) return;
-    const updated = customPlaylists.map((pl) => {
-      if (pl.id !== playlistId || pl.songs.some((s) => s.id === songToAdd.id)) return pl;
-      return { ...pl, songs: [songToAdd, ...pl.songs] };
-    });
+    const updated = customPlaylists.map((pl) => (pl.id !== playlistId || pl.songs.some((s) => s.id === songToAdd.id) ? pl : { ...pl, songs: [songToAdd, ...pl.songs] }));
     setCustomPlaylists(updated);
     await AsyncStorage.setItem('@musicon_playlists', JSON.stringify(updated));
     Alert.alert('Added!', `"${songToAdd.title}" playlist-e add hoyeche!`);
@@ -300,11 +339,11 @@ export default function App() {
   return (
     <SafeAreaView style={styles.container}>
       <StatusBar barStyle="light-content" backgroundColor="#0B0714" />
-      {activeTab === 'home' && <HomeTab setActiveTab={setActiveTab} setShowSpotifyModal={setShowSpotifyModal} homeCategory={homeCategory} loadCategoryFeed={loadCategoryFeed} homeSections={homeSections} playSong={playSong} loading={loading} renderSongRow={renderSongRow} />}
-      {activeTab === 'search' && <SearchTab searchQuery={searchQuery} setSearchQuery={setSearchQuery} searchFilter={searchFilter} setSearchFilter={setSearchFilter} handleSearch={handleSearch} loading={loading} searchResults={searchResults} renderSongRow={renderSongRow} />}
-      {activeTab === 'library' && <LibraryTab setShowSpotifyModal={setShowSpotifyModal} setShowCreatePlaylist={setShowCreatePlaylist} setSelectedPlaylist={setSelectedPlaylist} likedSongs={likedSongs} customPlaylists={customPlaylists} />}
+      {activeTab === 'home' && <HomeTab setActiveTab={setActiveTab} setShowSpotifyModal={setShowSpotifyModal} homeCategory={homeCategory} loadCategoryFeed={loadCategoryFeed} homeAlbums={homeAlbums} openAlbum={openAlbum} homeSections={homeSections} playSong={playSong} loading={loading} renderSongRow={renderSongRow} />}
+      {activeTab === 'search' && <SearchTab searchQuery={searchQuery} setSearchQuery={setSearchQuery} suggestions={suggestions} playSong={playSong} searchFilter={searchFilter} setSearchFilter={setSearchFilter} handleSearch={handleSearch} loading={loading} searchResults={searchResults} renderSongRow={renderSongRow} />}
+      {activeTab === 'library' && <LibraryTab setShowSpotifyModal={setShowSpotifyModal} setShowCreatePlaylist={setShowCreatePlaylist} setSelectedPlaylist={setSelectedPlaylist} likedSongs={likedSongs} historySongs={historySongs} customPlaylists={customPlaylists} />}
       {activeTab === 'downloads' && <DownloadsTab downloads={downloads} renderSongRow={renderSongRow} />}
-      {activeTab === 'profile' && <ProfileTab setShowEqualizer={setShowEqualizer} eqPreset={eqPreset} setShowSpotifyModal={setShowSpotifyModal} />}
+      {activeTab === 'profile' && <ProfileTab setShowEqualizer={setShowEqualizer} eqPreset={eqPreset} setShowSpotifyModal={setShowSpotifyModal} sleepMinutes={sleepMinutes} setSleepMinutes={setSleepMinutes} />}
 
       {currentSong && (
         <TouchableOpacity style={styles.miniPlayer} activeOpacity={0.9} onPress={() => setShowFullPlayer(true)}>
@@ -316,15 +355,4 @@ export default function App() {
       )}
 
       <View style={styles.bottomNav}>
-        {[{ key: 'home', label: 'Home', icon: 'home' }, { key: 'search', label: 'Search', icon: 'search' }, { key: 'library', label: 'Your Library', icon: 'library' }, { key: 'downloads', label: 'Downloads', icon: 'arrow-down-circle' }, { key: 'profile', label: 'Profile', icon: 'person' }].map((tab: any) => (
-          <TouchableOpacity key={tab.key} style={styles.navItem} onPress={() => setActiveTab(tab.key)}>
-            <Ionicons name={activeTab === tab.key ? tab.icon : `${tab.icon}-outline`} size={22} color={activeTab === tab.key ? '#C084FC' : '#9CA3AF'} />
-            <Text style={[styles.navText, activeTab === tab.key && { color: '#C084FC', fontWeight: '700' }]}>{tab.label}</Text>
-          </TouchableOpacity>
-        ))}
-      </View>
-
-      <AppModals showFullPlayer={showFullPlayer} setShowFullPlayer={setShowFullPlayer} currentSong={currentSong} status={status} likedSongs={likedSongs} toggleLike={toggleLike} isShuffle={isShuffle} setIsShuffle={setIsShuffle} isRepeat={isRepeat} setIsRepeat={setIsRepeat} playPrevious={playPrevious} togglePlayPause={togglePlayPause} playNext={playNext} seekToPosition={seekToPosition} skipBy={skipBy} selectedPlaylist={selectedPlaylist} setSelectedPlaylist={setSelectedPlaylist} playSong={playSong} renderSongRow={renderSongRow} showSpotifyModal={showSpotifyModal} setShowSpotifyModal={setShowSpotifyModal} spotifyUrl={spotifyUrl} setSpotifyUrl={setSpotifyUrl} importingSpotify={importingSpotify} importProgress={importProgress} importSpotifyPlaylist={importSpotifyPlaylist} showEqualizer={showEqualizer} setShowEqualizer={setShowEqualizer} eqEnabled={eqEnabled} setEqEnabled={setEqEnabled} eqPreset={eqPreset} setEqPreset={setEqPreset} eqBands={eqBands} setEqBands={setEqBands} formatTime={formatTime} customPlaylists={customPlaylists} songToAdd={songToAdd} setSongToAdd={setSongToAdd} addSongToPlaylist={addSongToPlaylist} showCreatePlaylist={showCreatePlaylist} setShowCreatePlaylist={setShowCreatePlaylist} newPlaylistName={newPlaylistName} setNewPlaylistName={setNewPlaylistName} createNewPlaylist={createNewPlaylist} />
-    </SafeAreaView>
-  );
-}
+        {[{ key: 'home', label: 'Home', icon: 'home' }, { key: 'search', label: 'Search', icon: 'search' }, { key: 'library', label: 'Your Library', icon: 'library' }, { key: 'downloads', label: 'Downloads', icon: 'arrow-down-circle' }, { key: 'profile', label: 
