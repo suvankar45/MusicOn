@@ -31,6 +31,10 @@ export default function App() {
   const [importingSpotify, setImportingSpotify] = useState(false);
   const [importProgress, setImportProgress] = useState('');
   const [selectedPlaylist, setSelectedPlaylist] = useState<CustomPlaylist | null>(null);
+  const [songToAdd, setSongToAdd] = useState<Song | null>(null);
+  const [showCreatePlaylist, setShowCreatePlaylist] = useState(false);
+  const [newPlaylistName, setNewPlaylistName] = useState('');
+
   const [showEqualizer, setShowEqualizer] = useState(false);
   const [eqEnabled, setEqEnabled] = useState(true);
   const [eqPreset, setEqPreset] = useState('Custom');
@@ -86,14 +90,11 @@ export default function App() {
     if (!currentSong) return;
     try {
       const total = status.duration || currentSong.duration || 210;
-      const clamped = Math.max(0, Math.min(seconds, total));
-      player.seekTo(clamped);
+      player.seekTo(Math.max(0, Math.min(seconds, total)));
     } catch (e) {}
   };
 
-  const skipBy = (delta: number) => {
-    seekToPosition((status.currentTime || 0) + delta);
-  };
+  const skipBy = (delta: number) => seekToPosition((status.currentTime || 0) + delta);
 
   const togglePlayPause = () => {
     if (!currentSong) return;
@@ -118,6 +119,38 @@ export default function App() {
     const updated = exists ? likedSongs.filter((s) => s.id !== song.id) : [song, ...likedSongs];
     setLikedSongs(updated);
     await AsyncStorage.setItem('@musicon_likes', JSON.stringify(updated));
+  };
+
+  const createNewPlaylist = async () => {
+    if (!newPlaylistName.trim()) return Alert.alert('Error', 'Playlist-er ekta nam din');
+    const newPl: CustomPlaylist = {
+      id: `pl_${Date.now()}`,
+      name: newPlaylistName.trim(),
+      cover: songToAdd?.image || 'https://images.unsplash.com/photo-1518609878373-06d740f60d8b?w=300',
+      songs: songToAdd ? [songToAdd] : [],
+    };
+    const updated = [newPl, ...customPlaylists];
+    setCustomPlaylists(updated);
+    await AsyncStorage.setItem('@musicon_playlists', JSON.stringify(updated));
+    setNewPlaylistName('');
+    setShowCreatePlaylist(false);
+    if (songToAdd) {
+      Alert.alert('Added!', `"${songToAdd.title}" notun playlist "${newPl.name}"-e add hoyeche!`);
+      setSongToAdd(null);
+    }
+  };
+
+  const addSongToPlaylist = async (playlistId: string) => {
+    if (!songToAdd) return;
+    const updated = customPlaylists.map((pl) => {
+      if (pl.id !== playlistId) return pl;
+      if (pl.songs.some((s) => s.id === songToAdd.id)) return pl;
+      return { ...pl, songs: [songToAdd, ...pl.songs] };
+    });
+    setCustomPlaylists(updated);
+    await AsyncStorage.setItem('@musicon_playlists', JSON.stringify(updated));
+    Alert.alert('Added!', `"${songToAdd.title}" playlist-e add hoyeche!`);
+    setSongToAdd(null);
   };
 
   const downloadSong = async (song: Song) => {
@@ -152,7 +185,7 @@ export default function App() {
       await AsyncStorage.setItem('@musicon_playlists', JSON.stringify(updated));
       setShowSpotifyModal(false);
       setSpotifyUrl('');
-      Alert.alert('Success!', `${newPl.songs.length} ti gan add hoyeche!`);
+      Alert.alert('Success!', `${newPl.songs.length} ti gan import hoyeche!`);
     } catch (err: any) {
       Alert.alert('Import Error', err.message || 'Playlist import kora jayni.');
     } finally {
@@ -174,10 +207,13 @@ export default function App() {
     return (
       <TouchableOpacity key={item.id} style={[styles.songRow, isCurrent && styles.activeSongRow]} onPress={() => playSong(item, listContext)}>
         <Image source={{ uri: item.image }} style={styles.rowArt} />
-        <View style={{ flex: 1, marginLeft: 12 }}>
+        <View style={{ flex: 1, marginLeft: 10 }}>
           <Text style={[styles.rowTitle, isCurrent && { color: '#C084FC' }]} numberOfLines={1}>{item.title}</Text>
           <Text style={styles.rowArtist} numberOfLines={1}>{item.artist}</Text>
         </View>
+        <TouchableOpacity onPress={() => setSongToAdd(item)} style={styles.iconAction}>
+          <Ionicons name="add-circle-outline" size={21} color="#C084FC" />
+        </TouchableOpacity>
         <TouchableOpacity onPress={() => toggleLike(item)} style={styles.iconAction}>
           <Ionicons name={isLiked ? 'heart' : 'heart-outline'} size={21} color={isLiked ? '#EC4899' : '#9CA3AF'} />
         </TouchableOpacity>
@@ -197,7 +233,7 @@ export default function App() {
       <StatusBar barStyle="light-content" backgroundColor="#0B0714" />
       {activeTab === 'home' && <HomeTab setActiveTab={setActiveTab} setShowSpotifyModal={setShowSpotifyModal} trendingSongs={trendingSongs} playSong={playSong} loading={loading} handleSearch={handleSearch} renderSongRow={renderSongRow} />}
       {activeTab === 'search' && <SearchTab searchQuery={searchQuery} setSearchQuery={setSearchQuery} handleSearch={handleSearch} loading={loading} searchResults={searchResults} renderSongRow={renderSongRow} />}
-      {activeTab === 'library' && <LibraryTab setShowSpotifyModal={setShowSpotifyModal} setSelectedPlaylist={setSelectedPlaylist} likedSongs={likedSongs} customPlaylists={customPlaylists} />}
+      {activeTab === 'library' && <LibraryTab setShowSpotifyModal={setShowSpotifyModal} setShowCreatePlaylist={setShowCreatePlaylist} setSelectedPlaylist={setSelectedPlaylist} likedSongs={likedSongs} customPlaylists={customPlaylists} />}
       {activeTab === 'downloads' && <DownloadsTab downloads={downloads} renderSongRow={renderSongRow} />}
       {activeTab === 'profile' && <ProfileTab setShowEqualizer={setShowEqualizer} eqPreset={eqPreset} setShowSpotifyModal={setShowSpotifyModal} />}
 
@@ -205,7 +241,7 @@ export default function App() {
         <TouchableOpacity style={styles.miniPlayer} activeOpacity={0.9} onPress={() => setShowFullPlayer(true)}>
           <Image source={{ uri: currentSong.image }} style={styles.miniArt} />
           <View style={{ flex: 1, marginHorizontal: 10 }}><Text style={styles.miniTitle} numberOfLines={1}>{currentSong.title}</Text><Text style={styles.miniArtist} numberOfLines={1}>{currentSong.artist}</Text></View>
-          <TouchableOpacity onPress={() => toggleLike(currentSong)} style={{ padding: 6 }}><Ionicons name={likedSongs.some((s) => s.id === currentSong.id) ? 'heart' : 'heart-outline'} size={22} color="#EC4899" /></TouchableOpacity>
+          <TouchableOpacity onPress={() => setSongToAdd(currentSong)} style={{ padding: 6 }}><Ionicons name="add-circle-outline" size={22} color="#C084FC" /></TouchableOpacity>
           <TouchableOpacity onPress={togglePlayPause} style={styles.miniPlayBtn}><Ionicons name={status.playing ? 'pause' : 'play'} size={22} color="#FFF" /></TouchableOpacity>
         </TouchableOpacity>
       )}
@@ -219,7 +255,7 @@ export default function App() {
         ))}
       </View>
 
-      <AppModals showFullPlayer={showFullPlayer} setShowFullPlayer={setShowFullPlayer} currentSong={currentSong} status={status} likedSongs={likedSongs} toggleLike={toggleLike} isShuffle={isShuffle} setIsShuffle={setIsShuffle} isRepeat={isRepeat} setIsRepeat={setIsRepeat} playPrevious={playPrevious} togglePlayPause={togglePlayPause} playNext={playNext} seekToPosition={seekToPosition} skipBy={skipBy} selectedPlaylist={selectedPlaylist} setSelectedPlaylist={setSelectedPlaylist} playSong={playSong} renderSongRow={renderSongRow} showSpotifyModal={showSpotifyModal} setShowSpotifyModal={setShowSpotifyModal} spotifyUrl={spotifyUrl} setSpotifyUrl={setSpotifyUrl} importingSpotify={importingSpotify} importProgress={importProgress} importSpotifyPlaylist={importSpotifyPlaylist} showEqualizer={showEqualizer} setShowEqualizer={setShowEqualizer} eqEnabled={eqEnabled} setEqEnabled={setEqEnabled} eqPreset={eqPreset} setEqPreset={setEqPreset} eqBands={eqBands} setEqBands={setEqBands} formatTime={formatTime} />
+      <AppModals showFullPlayer={showFullPlayer} setShowFullPlayer={setShowFullPlayer} currentSong={currentSong} status={status} likedSongs={likedSongs} toggleLike={toggleLike} isShuffle={isShuffle} setIsShuffle={setIsShuffle} isRepeat={isRepeat} setIsRepeat={setIsRepeat} playPrevious={playPrevious} togglePlayPause={togglePlayPause} playNext={playNext} seekToPosition={seekToPosition} skipBy={skipBy} selectedPlaylist={selectedPlaylist} setSelectedPlaylist={setSelectedPlaylist} playSong={playSong} renderSongRow={renderSongRow} showSpotifyModal={showSpotifyModal} setShowSpotifyModal={setShowSpotifyModal} spotifyUrl={spotifyUrl} setSpotifyUrl={setSpotifyUrl} importingSpotify={importingSpotify} importProgress={importProgress} importSpotifyPlaylist={importSpotifyPlaylist} showEqualizer={showEqualizer} setShowEqualizer={setShowEqualizer} eqEnabled={eqEnabled} setEqEnabled={setEqEnabled} eqPreset={eqPreset} setEqPreset={setEqPreset} eqBands={eqBands} setEqBands={setEqBands} formatTime={formatTime} customPlaylists={customPlaylists} songToAdd={songToAdd} setSongToAdd={setSongToAdd} addSongToPlaylist={addSongToPlaylist} showCreatePlaylist={showCreatePlaylist} setShowCreatePlaylist={setShowCreatePlaylist} newPlaylistName={newPlaylistName} setNewPlaylistName={setNewPlaylistName} createNewPlaylist={createNewPlaylist} />
     </SafeAreaView>
   );
 }
