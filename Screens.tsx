@@ -4,7 +4,7 @@ import { Ionicons } from '@expo/vector-icons';
 import { styles } from './styles';
 import { Song, CustomPlaylist } from './api';
 
-const HOME_CATEGORIES = ['All', 'Hindi', 'Bengali', 'English', 'Punjabi', 'South', 'Bihari', 'Phonk'];
+const HOME_CATEGORIES = ['All', 'Old Classics', 'Hindi', 'Bengali', 'English', 'Punjabi', 'South', 'Bihari', 'Phonk'];
 
 const SEARCH_FILTERS: { key: 'all' | 'song' | 'artist' | 'album' | 'lyricist'; label: string }[] = [
   { key: 'all', label: 'All' },
@@ -15,9 +15,11 @@ const SEARCH_FILTERS: { key: 'all' | 'song' | 'artist' | 'album' | 'lyricist'; l
 ];
 
 const QUICK_DISCOVER = [
-  { name: 'Top 50 Global & India', q: 'Top 50 India Global Hits' },
+  { name: 'Golden Era Hindi (Kishore, Lata, Rafi)', q: 'Kishore Kumar Lata Mangeshkar Old Hits' },
+  { name: 'Bengali Swarnajug (Hemanta, Manna Dey)', q: 'Hemanta Mukherjee Manna Dey Old Hits' },
+  { name: 'Top 50 Global & India Hits', q: 'Top 50 India Global Hits' },
+  { name: 'English 80s & 90s Retro Classics', q: '80s 90s English Classic Hits' },
   { name: 'Arijit Singh Hits', q: 'Arijit Singh Best Songs' },
-  { name: 'Bengali Latest & Classics', q: 'Bengali Hit Songs' },
   { name: 'Trending Phonk', q: 'Trending Phonk Bass' },
   { name: 'Punjabi & Pakistani Hits', q: 'Punjabi Coke Studio Hits' },
   { name: 'South Indian Blockbusters', q: 'Tamil Telugu Hit Songs' },
@@ -38,7 +40,6 @@ export function HomeTab({ setActiveTab, setShowSpotifyModal, homeCategory, loadC
         </View>
       </View>
 
-      {/* Language & Mood Filter Chips */}
       <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={{ paddingHorizontal: 16, marginBottom: 12 }}>
         {HOME_CATEGORIES.map((cat) => {
           const active = homeCategory === cat;
@@ -62,13 +63,12 @@ export function HomeTab({ setActiveTab, setShowSpotifyModal, homeCategory, loadC
         })}
       </ScrollView>
 
-      {/* Hero Banner */}
       <View style={styles.heroCard}>
         <View style={{ flex: 1 }}>
-          <Text style={styles.heroGreet}>Top 50 & Latest Charts</Text>
-          <Text style={styles.heroTitle}>Play {homeCategory === 'All' ? 'All Languages' : homeCategory}{'\n'}Trending Hits</Text>
+          <Text style={styles.heroGreet}>{homeCategory === 'Old Classics' ? 'Golden Era & Retro' : 'Top 50 & Latest Charts'}</Text>
+          <Text style={styles.heroTitle}>Play {homeCategory === 'All' ? 'All Languages' : homeCategory}{'\n'}Evergreen & Hits</Text>
           <TouchableOpacity style={styles.heroPlayBtn} onPress={() => homeSections[0]?.songs?.length > 0 && playSong(homeSections[0].songs[0], homeSections[0].songs)}>
-            <Ionicons name="play" size={18} color="#FFF" /><Text style={styles.heroPlayText}>Play Top 50</Text>
+            <Ionicons name="play" size={18} color="#FFF" /><Text style={styles.heroPlayText}>Play Now</Text>
           </TouchableOpacity>
         </View>
         <Image source={{ uri: 'https://images.unsplash.com/photo-1518609878373-06d740f60d8b?w=400' }} style={styles.heroImage} />
@@ -94,7 +94,7 @@ export function HomeTab({ setActiveTab, setShowSpotifyModal, homeCategory, loadC
                 </TouchableOpacity>
               ))}
             </ScrollView>
-            {idx === 0 && section.songs.slice(0, 10).map((s: Song) => renderSongRow(s, section.songs))}
+            {(idx === 0 || section.title.includes('Old Classics')) && section.songs.slice(0, 8).map((s: Song) => renderSongRow(s, section.songs))}
           </View>
         ))
       )}
@@ -124,7 +124,6 @@ export function SearchTab({ searchQuery, setSearchQuery, searchFilter, setSearch
         )}
       </View>
 
-      {/* Search Category Filter Pills */}
       <View style={{ height: 42 }}>
         <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={{ paddingHorizontal: 16 }}>
           {SEARCH_FILTERS.map((f) => {
@@ -158,7 +157,7 @@ export function SearchTab({ searchQuery, setSearchQuery, searchFilter, setSearch
         <FlatList data={searchResults} keyExtractor={(item: Song) => item.id} renderItem={({ item }) => renderSongRow(item, searchResults)} contentContainerStyle={{ paddingBottom: 140 }} />
       ) : (
         <ScrollView contentContainerStyle={{ padding: 16 }}>
-          <Text style={styles.sectionTitle}>Browse Charts & Genres</Text>
+          <Text style={styles.sectionTitle}>Old Classics & Trending Charts</Text>
           {QUICK_DISCOVER.map((item, i) => (
             <TouchableOpacity key={i} style={styles.popularRow} onPress={() => handleSearch(item.q, 'all')}>
               <Ionicons name="musical-notes" size={22} color="#C084FC" />
