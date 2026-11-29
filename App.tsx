@@ -1,13 +1,14 @@
 import React, { useState, useEffect } from 'react';
 import {
   Text, View, TextInput, FlatList, ScrollView, TouchableOpacity,
-  Image, ActivityIndicator, SafeAreaView, Alert, StatusBar, Modal, Linking, Switch,
+  Image, ActivityIndicator, SafeAreaView, Alert, StatusBar, Linking,
 } from 'react-native';
 import { useAudioPlayer, useAudioPlayerStatus, setAudioModeAsync } from 'expo-audio';
 import * as FileSystem from 'expo-file-system/legacy';
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import { Ionicons } from '@expo/vector-icons';
 import { styles } from './styles';
+import { AppModals } from './Modals';
 
 interface Song {
   id: string;
@@ -379,22 +380,9 @@ export default function App() {
           <View style={styles.topHeader}><Text style={styles.pageTitle}>Search</Text></View>
           <View style={styles.searchBar}>
             <Ionicons name="search" size={20} color="#9CA3AF" />
-            <TextInput
-              style={styles.searchInput}
-              placeholder="Search songs, artists, albums..."
-              placeholderTextColor="#9CA3AF"
-              value={searchQuery}
-              onChangeText={setSearchQuery}
-              onSubmitEditing={() => handleSearch(searchQuery)}
-              returnKeyType="search"
-            />
-            {searchQuery.length > 0 && (
-              <TouchableOpacity onPress={() => handleSearch(searchQuery)}>
-                <Text style={styles.goText}>Go</Text>
-              </TouchableOpacity>
-            )}
+            <TextInput style={styles.searchInput} placeholder="Search songs, artists, albums..." placeholderTextColor="#9CA3AF" value={searchQuery} onChangeText={setSearchQuery} onSubmitEditing={() => handleSearch(searchQuery)} returnKeyType="search" />
+            {searchQuery.length > 0 && <TouchableOpacity onPress={() => handleSearch(searchQuery)}><Text style={styles.goText}>Go</Text></TouchableOpacity>}
           </View>
-
           {loading ? <ActivityIndicator size="large" color="#A855F7" style={{ marginTop: 30 }} /> : searchResults.length > 0 ? (
             <FlatList data={searchResults} keyExtractor={(item) => item.id} renderItem={({ item }) => renderSongRow(item, searchResults)} contentContainerStyle={{ paddingBottom: 140 }} />
           ) : (
@@ -421,11 +409,13 @@ export default function App() {
               <Text style={styles.spotifyBtnText}>Import Spotify</Text>
             </TouchableOpacity>
           </View>
-
           <TouchableOpacity style={styles.libraryCard} onPress={() => setSelectedPlaylist({ id: 'liked', name: 'Liked Songs', cover: '', songs: likedSongs })}>
             <View style={styles.likedIconBox}><Ionicons name="heart" size={28} color="#FFF" /></View>
             <View style={{ flex: 1, marginLeft: 14 }}>
               <Text style={styles.libTitle}>Liked Songs</Text>
               <Text style={styles.libSub}>{likedSongs.length} songs</Text>
             </View>
-    
+            <Ionicons name="chevron-forward" size={20} color="#9CA3AF" />
+          </TouchableOpacity>
+          {customPlaylists.map((pl) => (
+          
