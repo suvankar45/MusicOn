@@ -68,31 +68,84 @@ export async function searchTracksAPI(query: string, limit = 20): Promise<Song[]
 export async function fetchSpotifyPlaylistTracks(spotifyUrl: string, onProgress: (msg: string) => void): Promise<CustomPlaylist> {
   const match = spotifyUrl.match(/playlist\/([a-zA-Z0-9]+)/);
   if (!match) throw new Error('Sothik Spotify Playlist URL paste korun');
+  const playlistId = match[1];
 
-  onProgress('Spotify playlist fetch kora hocche...');
-  const embedRes = await fetch(`https://open.spotify.com/embed/playlist/${match[1]}`, { headers: { 'User-Agent': 'Mozilla/5.0' } });
-  const html = await embedRes.text();
-  const jsonMatch = html.match(/<script id="__NEXT_DATA__" type="application\/json">(.+?)<\/script>/);
-  if (!jsonMatch) throw new Error('Playlist private ba read kora jacche na.');
+  onProgress('Spotify playlist metadata fetch kora hocche...');
+  let playlistName = 'Spotify Imported Playlist';
+  let playlistCover = 'https://images.unsplash.com/photo-1514525253161-7a46d19cd819?w=300';
+  let rawTracks: { title: string; artist: string }[] = [];
 
-  const entity = JSON.parse(jsonMatch[1])?.props?.pageProps?.state?.data?.entity;
-  const trackList = entity?.trackList || [];
-  if (trackList.length === 0) throw new Error('Ei playlist-e kono public gan paoa jayni.');
+  try {
+    const tokenRes = await fetch('https://open.spotify.com/get_access_token?reason=transport&productType=web_player', {
+      headers: { 'User-Agent': 'Mozilla/5.0' },
+    });
+    const tokenJson = await tokenRes.json();
+    const accessToken = tokenJson?.accessToken;
+
+    if (accessToken) {
+      const metaRes = await fetch(`https://api.spotify.com/v1/playlists/${playlistId}?fields=name,images,tracks.total`, {
+        headers: { Authorization: `Bearer ${accessToken}` },
+      });
+      if (metaRes.ok) {
+        const meta = await metaRes.json();
+        playlistName = meta.name || playlistName;
+        playlistCover = meta.images?.[0]?.url || playlistCover;
+        const total = meta.tracks?.total || 0;
+
+        for (let offset = 0; offset < total; offset += 100) {
+          onProgress(`Spotify theke ganer list ana hocche (${offset}/${total})...`);
+          const pageRes = await fetch(`https://api.spotify.com/v1/playlists/${playlistId}/tracks?limit=100&offset=${offset}&fields=items(track(name,artists(name)))`, {
+            headers: { Authorization: `Bearer ${accessToken}` },
+          });
+          if (!pageRes.ok) break;
+          const pageJson = await pageRes.json();
+          for (const item of pageJson.items || []) {
+            if (item?.track?.name) {
+              rawTracks.push({
+                title: item.track.name,
+                artist: item.track.artists?.map((a: any) => a.name).join(' ') || '',
+              });
+            }
+          }
+        }
+      }
+    }
+  } catch (e) {}
+
+  if (rawTracks.length === 0) {
+    const embedRes = await fetch(`https://open.spotify.com/embed/playlist/${playlistId}`, { headers: { 'User-Agent': 'Mozilla/5.0' } });
+    const html = await embedRes.text();
+    const jsonMatch = html.match(/<script id="__NEXT_DATA__" type="application\/json">(.+?)<\/script>/);
+    if (!jsonMatch) throw new Error('Playlist private ba read kora jacche na.');
+    const entity = JSON.parse(jsonMatch[1])?.props?.pageProps?.state?.data?.entity;
+    playlistName = entity?.name || playlistName;
+    playlistCover = entity?.coverArt?.sources?.[0]?.url || playlistCover;
+    rawTracks = (entity?.trackList || []).map((t: any) => ({ title: t.title, artist: t.subtitle || '' }));
+  }
+
+  if (rawTracks.length === 0) throw new Error('Ei playlist-e kono public gan paoa jayni.');
 
   const matchedSongs: Song[] = [];
-  const maxImport = Math.min(trackList.length, 25);
-  for (let i = 0; i < maxImport; i++) {
-    const t = trackList[i];
-    onProgress(`Matching (${i + 1}/${maxImport}): ${t.title}`);
-    const found = await searchTracksAPI(`${t.title} ${t.subtitle || ''}`.trim(), 1);
-    if (found.length > 0) matchedSongs.push(found[0]);
+  const batchSize = 5;
+  for (let i = 0; i < rawTracks.length; i += batchSize) {
+    const batch = rawTracks.slice(i, i + batchSize);
+    onProgress(`Matching (${Math.min(i + batchSize, rawTracks.length)}/${rawTracks.length})...`);
+    const results = await Promise.all(
+      batch.map((t) => searchTracksAPI(`${t.title} ${t.artist}`.trim(), 1))
+    );
+    for (const found of results) {
+      if (found.length > 0 && !matchedSongs.some((s) => s.id === found[0].id)) {
+        matchedSongs.push(found[0]);
+      }
+    }
   }
+
   if (matchedSongs.length === 0) throw new Error('Gan-gulo online library-te match kora jayni.');
 
   return {
-    id: `sp_${match[1]}_${Date.now()}`,
-    name: entity?.name || 'Spotify Imported Playlist',
-    cover: entity?.coverArt?.sources?.[0]?.url || 'https://images.unsplash.com/photo-1514525253161-7a46d19cd819?w=300',
+    id: `sp_${playlistId}_${Date.now()}`,
+    name: playlistName,
+    cover: playlistCover,
     songs: matchedSongs,
   };
 }
