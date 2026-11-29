@@ -92,12 +92,19 @@ export function SearchTab({ searchQuery, setSearchQuery, handleSearch, loading, 
   );
 }
 
-export function LibraryTab({ setShowSpotifyModal, setSelectedPlaylist, likedSongs, customPlaylists }: any) {
+export function LibraryTab({ setShowSpotifyModal, setShowCreatePlaylist, setSelectedPlaylist, likedSongs, customPlaylists }: any) {
   return (
     <ScrollView contentContainerStyle={{ paddingBottom: 140 }}>
       <View style={styles.topHeader}>
         <Text style={styles.pageTitle}>Your Library</Text>
-        <TouchableOpacity style={styles.spotifyBtn} onPress={() => setShowSpotifyModal(true)}><Ionicons name="add-circle" size={18} color="#000" /><Text style={styles.spotifyBtnText}>Import Spotify</Text></TouchableOpacity>
+        <View style={{ flexDirection: 'row' }}>
+          <TouchableOpacity style={[styles.spotifyBtn, { backgroundColor: '#9333EA', marginRight: 8 }]} onPress={() => setShowCreatePlaylist(true)}>
+            <Ionicons name="add" size={18} color="#FFF" /><Text style={[styles.spotifyBtnText, { color: '#FFF' }]}>New</Text>
+          </TouchableOpacity>
+          <TouchableOpacity style={styles.spotifyBtn} onPress={() => setShowSpotifyModal(true)}>
+            <Ionicons name="cloud-download" size={16} color="#000" /><Text style={styles.spotifyBtnText}>Spotify</Text>
+          </TouchableOpacity>
+        </View>
       </View>
       <TouchableOpacity style={styles.libraryCard} onPress={() => setSelectedPlaylist({ id: 'liked', name: 'Liked Songs', cover: '', songs: likedSongs })}>
         <View style={styles.likedIconBox}><Ionicons name="heart" size={28} color="#FFF" /></View>
@@ -107,7 +114,7 @@ export function LibraryTab({ setShowSpotifyModal, setSelectedPlaylist, likedSong
       {customPlaylists.map((pl: CustomPlaylist) => (
         <TouchableOpacity key={pl.id} style={styles.libraryCard} onPress={() => setSelectedPlaylist(pl)}>
           <Image source={{ uri: pl.cover }} style={styles.libCover} />
-          <View style={{ flex: 1, marginLeft: 14 }}><Text style={styles.libTitle}>{pl.name}</Text><Text style={styles.libSub}>Spotify Imported - {pl.songs.length} songs</Text></View>
+          <View style={{ flex: 1, marginLeft: 14 }}><Text style={styles.libTitle}>{pl.name}</Text><Text style={styles.libSub}>{pl.songs.length} songs</Text></View>
           <Ionicons name="chevron-forward" size={20} color="#9CA3AF" />
         </TouchableOpacity>
       ))}
@@ -134,7 +141,7 @@ export function ProfileTab({ setShowEqualizer, eqPreset, setShowSpotifyModal }: 
       <View style={styles.profileHero}>
         <View style={styles.logoCircle}><Ionicons name="headset" size={44} color="#EC4899" /></View>
         <Text style={styles.brandTextLarge}>Music<Text style={{ color: '#EC4899' }}>On</Text></Text>
-        <Text style={styles.tagline}>Your Music. Your Playlist. Your Freedom.</Text><Text style={styles.versionTag}>Version 2.0.0 - Ad-Free</Text>
+        <Text style={styles.tagline}>Your Music. Your Playlist. Your Freedom.</Text><Text style={styles.versionTag}>Version 2.1.0 - Ad-Free</Text>
       </View>
       <TouchableOpacity style={styles.settingItem} onPress={() => setShowEqualizer(true)}>
         <Ionicons name="options" size={22} color="#A855F7" />
@@ -143,7 +150,7 @@ export function ProfileTab({ setShowEqualizer, eqPreset, setShowSpotifyModal }: 
       </TouchableOpacity>
       <TouchableOpacity style={styles.settingItem} onPress={() => setShowSpotifyModal(true)}>
         <Ionicons name="cloud-download" size={22} color="#22C55E" />
-        <View style={{ flex: 1, marginLeft: 14 }}><Text style={styles.settingTitle}>Spotify Library Sync</Text><Text style={styles.settingSub}>Paste public Spotify playlist link</Text></View>
+        <View style={{ flex: 1, marginLeft: 14 }}><Text style={styles.settingTitle}>Spotify Library Sync</Text><Text style={styles.settingSub}>Import 200+ songs from Spotify</Text></View>
         <Ionicons name="chevron-forward" size={20} color="#9CA3AF" />
       </TouchableOpacity>
       <TouchableOpacity style={styles.githubBtn} onPress={() => Linking.openURL('https://github.com/suvankar45/MusicOn')}>
@@ -151,4 +158,4 @@ export function ProfileTab({ setShowEqualizer, eqPreset, setShowSpotifyModal }: 
       </TouchableOpacity>
     </ScrollView>
   );
-                                          }
+}
