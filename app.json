@@ -2,10 +2,24 @@
   "expo": {
     "name": "MusicOn",
     "slug": "musicon",
-    "version": "1.0.0",
+    "version": "1.0.2",
+    "orientation": "portrait",
+    "userInterfaceStyle": "dark",
     "android": {
       "package": "com.suvankar.musicon",
-      "permissions": ["INTERNET", "WAKE_LOCK"]
-    }
+      "permissions": [
+        "android.permission.INTERNET",
+        "android.permission.WAKE_LOCK",
+        "android.permission.FOREGROUND_SERVICE"
+      ]
+    },
+    "plugins": [
+      [
+        "expo-audio",
+        {
+          "microphonePermission": false
+        }
+      ]
+    ]
   }
 }
