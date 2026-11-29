@@ -31,8 +31,10 @@ export default function App() {
   const [queue, setQueue] = useState<Song[]>([]);
   const [currentSong, setCurrentSong] = useState<Song | null>(null);
   const [showFullPlayer, setShowFullPlayer] = useState(false);
+  const [showQueueModal, setShowQueueModal] = useState(false);
   const [isShuffle, setIsShuffle] = useState(false);
   const [isRepeat, setIsRepeat] = useState(false);
+  const [audioQuality, setAudioQuality] = useState<'320kbps' | '160kbps' | '96kbps'>('320kbps');
 
   const [showSpotifyModal, setShowSpotifyModal] = useState(false);
   const [spotifyUrl, setSpotifyUrl] = useState('');
@@ -56,6 +58,7 @@ export default function App() {
   useEffect(() => {
     const onBackPress = () => {
       if (lyricsText) { setLyricsText(null); return true; }
+      if (showQueueModal) { setShowQueueModal(false); return true; }
       if (showCreatePlaylist) { setShowCreatePlaylist(false); return true; }
       if (songToAdd) { setSongToAdd(null); return true; }
       if (showSpotifyModal) { setShowSpotifyModal(false); return true; }
@@ -67,7 +70,7 @@ export default function App() {
     };
     const sub = BackHandler.addEventListener('hardwareBackPress', onBackPress);
     return () => sub.remove();
-  }, [lyricsText, showCreatePlaylist, songToAdd, showSpotifyModal, showEqualizer, showFullPlayer, selectedPlaylist, activeTab]);
+  }, [lyricsText, showQueueModal, showCreatePlaylist, songToAdd, showSpotifyModal, showEqualizer, showFullPlayer, selectedPlaylist, activeTab]);
 
   useEffect(() => {
     if (!sleepMinutes) return;
@@ -151,7 +154,7 @@ export default function App() {
     setSuggestions([]);
     if (!q.trim()) return;
     setLoading(true);
-    setSearchResults(await searchTracksAPI(q, 30, f));
+    setSearchResults(await searchTracksAPI(q, 30, f, audioQuality));
     setLoading(false);
   };
 
@@ -173,10 +176,10 @@ export default function App() {
   };
 
   const startSimilarRadio = async (song: Song) => {
-    const similar = await searchTracksAPI(`${song.artist.split(',')[0]} similar hits`, 20);
+    const similar = await searchTracksAPI(`${song.artist.split(',')[0]} similar hits`, 20, 'all', audioQuality);
     if (similar.length > 0) {
       setQueue([song, ...similar.filter((s) => s.id !== song.id)]);
-      Alert.alert('Radio Started', `${song.artist.split(',')[0]}-er moto gan queue-te add hoyeche!`);
+      Alert.alert('Radio Started', `${song.artist.split(',')[0]}-er moto 20-ti gan Up Next queue-te add hoyeche!`);
     }
   };
 
@@ -295,17 +298,17 @@ export default function App() {
   return (
     <SafeAreaView style={styles.container}>
       <StatusBar barStyle="light-content" backgroundColor="#0B0714" />
-      {activeTab === 'home' && <HomeTab setActiveTab={setActiveTab} setShowSpotifyModal={setShowSpotifyModal} homeCategory={homeCategory} loadCategoryFeed={loadCategoryFeed} homeAlbums={homeAlbums} openAlbum={openAlbum} homeSections={homeSections} playSong={playSong} loading={loading} renderSongRow={renderSongRow} />}
+      {activeTab === 'home' && <HomeTab setActiveTab={setActiveTab} setShowSpotifyModal={setShowSpotifyModal} homeCategory={homeCategory} loadCategoryFeed={loadCategoryFeed} homeAlbums={homeAlbums} openAlbum={openAlbum} homeSections={homeSections} playSong={playSong} loading={loading} renderSongRow={renderSongRow} handleSearch={(q: string) => { setActiveTab('search'); handleSearch(q, 'all'); }} />}
       {activeTab === 'search' && <SearchTab searchQuery={searchQuery} setSearchQuery={setSearchQuery} suggestions={suggestions} playSong={playSong} searchFilter={searchFilter} setSearchFilter={setSearchFilter} handleSearch={handleSearch} loading={loading} searchResults={searchResults} renderSongRow={renderSongRow} />}
       {activeTab === 'library' && <LibraryTab setShowSpotifyModal={setShowSpotifyModal} setShowCreatePlaylist={setShowCreatePlaylist} setSelectedPlaylist={setSelectedPlaylist} likedSongs={likedSongs} historySongs={historySongs} customPlaylists={customPlaylists} isAutoSyncing={isAutoSyncing} onSyncNow={() => runAutoSync(syncedUrls, customPlaylists)} syncedCount={syncedUrls.length} />}
       {activeTab === 'downloads' && <DownloadsTab downloads={downloads} renderSongRow={renderSongRow} />}
-      {activeTab === 'profile' && <ProfileTab setShowEqualizer={setShowEqualizer} eqPreset={eqPreset} setShowSpotifyModal={setShowSpotifyModal} sleepMinutes={sleepMinutes} setSleepMinutes={setSleepMinutes} />}
+      {activeTab === 'profile' && <ProfileTab setShowEqualizer={setShowEqualizer} eqPreset={eqPreset} setShowSpotifyModal={setShowSpotifyModal} sleepMinutes={sleepMinutes} setSleepMinutes={setSleepMinutes} audioQuality={audioQuality} setAudioQuality={setAudioQuality} />}
 
       {currentSong && (
         <TouchableOpacity style={styles.miniPlayer} activeOpacity={0.9} onPress={() => setShowFullPlayer(true)}>
           <Image source={{ uri: currentSong.image }} style={styles.miniArt} />
           <View style={{ flex: 1, marginHorizontal: 10 }}><Text style={styles.miniTitle} numberOfLines={1}>{currentSong.title}</Text><Text style={styles.miniArtist} numberOfLines={1}>{currentSong.artist}</Text></View>
-          <TouchableOpacity onPress={() => setSongToAdd(currentSong)} style={{ padding: 6 }}><Ionicons name="add-circle-outline" size={22} color="#C084FC" /></TouchableOpacity>
+          <TouchableOpacity onPress={() => setShowQueueModal(true)} style={{ padding: 6 }}><Ionicons name="list" size={22} color="#C084FC" /></TouchableOpacity>
           <TouchableOpacity onPress={togglePlayPause} style={styles.miniPlayBtn}><Ionicons name={status.playing ? 'pause' : 'play'} size={22} color="#FFF" /></TouchableOpacity>
         </TouchableOpacity>
       )}
@@ -319,7 +322,4 @@ export default function App() {
         ))}
       </View>
 
-      <AppModals showFullPlayer={showFullPlayer} setShowFullPlayer={setShowFullPlayer} currentSong={currentSong} status={status} likedSongs={likedSongs} toggleLike={toggleLike} isShuffle={isShuffle} setIsShuffle={setIsShuffle} isRepeat={isRepeat} setIsRepeat={setIsRepeat} playPrevious={playPrevious} togglePlayPause={togglePlayPause} playNext={playNext} seekToPosition={seekToPosition} skipBy={skipBy} openLyrics={openLyrics} lyricsText={lyricsText} setLyricsText={setLyricsText} startSimilarRadio={startSimilarRadio} selectedPlaylist={selectedPlaylist} setSelectedPlaylist={setSelectedPlaylist} playSong={playSong} renderSongRow={renderSongRow} showSpotifyModal={showSpotifyModal} setShowSpotifyModal={setShowSpotifyModal} spotifyUrl={spotifyUrl} setSpotifyUrl={setSpotifyUrl} importingSpotify={importingSpotify} importProgress={importProgress} importSpotifyPlaylist={importSpotifyPlaylist} showEqualizer={showEqualizer} setShowEqualizer={setShowEqualizer} eqEnabled={eqEnabled} setEqEnabled={setEqEnabled} eqPreset={eqPreset} setEqPreset={setEqPreset} eqBands={eqBands} setEqBands={setEqBands} formatTime={formatTime} customPlaylists={customPlaylists} songToAdd={songToAdd} setSongToAdd={setSongToAdd} addSongToPlaylist={addSongToPlaylist} showCreatePlaylist={showCreatePlaylist} setShowCreatePlaylist={setShowCreatePlaylist} newPlaylistName={newPlaylistName} setNewPlaylistName={setNewPlaylistName} createNewPlaylist={createNewPlaylist} />
-    </SafeAreaView>
-  );
-}
+      <AppModals showFullPlayer={showFullPlayer} setShowFullPlayer={setShowFullPlayer} showQueueModal={showQueueModal} setShowQueueModal={setShowQueueModal} queue={queue} currentSong={currentSong} status={status} likedSongs={likedSongs} toggleLike={toggleLike} isShuffle={isShuffle} setIsShuffle={setIsShuffle} isRepeat={isRepeat} setIsRepeat={setIsRepeat} playPrevious={playPrevious} togglePlayPause={togglePlayPause} playNext={playNext} seekToPosition={seekToPosition} skipBy={skipBy} openLyrics={openLyrics} lyricsText={lyricsText} setLyricsText={setLyricsText} startSimilarRadio={startSimilarRadio} selectedPlaylist={selectedPlaylist} setSelectedPlaylist={setSelectedPlaylist} playSong={playSong} renderSongRow={renderSongRow} showSpotifyModal={showSpotifyModal} setShowSpotifyModal={setShowSpotifyModal} spotifyUrl={spotifyUrl} setSpotifyUrl={setSpotifyUrl} importingSpotify={importingSpotify} importProgress={importProgress} importSpotifyPlaylist={importSpotifyPlaylist} showEqualizer={showEqualizer} setShowEqualizer={setShowEqualizer} eqEnabled={eqEnabled} setEqEnabled={setEqEnabled} eqPreset={eqPreset} setEqPreset={setEqPreset} eqBands={eqBands} setEqBands={setEqBands} formatTime={formatTime} customPlaylists={customPlaylists} songToAdd={songToAdd} setSongToAdd={setSongToAdd} addSongToPlaylist={addSongToPlaylist} showCreatePlaylist={s
