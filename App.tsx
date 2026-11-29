@@ -1,37 +1,12 @@
 import React, { useState, useEffect } from 'react';
-import {
-  Text, View, TextInput, FlatList, ScrollView, TouchableOpacity,
-  Image, ActivityIndicator, SafeAreaView, Alert, StatusBar, Linking,
-} from 'react-native';
+import { Text, View, TextInput, FlatList, ScrollView, TouchableOpacity, Image, ActivityIndicator, SafeAreaView, Alert, StatusBar, Linking } from 'react-native';
 import { useAudioPlayer, useAudioPlayerStatus, setAudioModeAsync } from 'expo-audio';
 import * as FileSystem from 'expo-file-system/legacy';
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import { Ionicons } from '@expo/vector-icons';
 import { styles } from './styles';
 import { AppModals } from './Modals';
-
-interface Song {
-  id: string;
-  title: string;
-  artist: string;
-  image: string;
-  url: string;
-  duration?: number;
-  localUri?: string;
-}
-
-interface CustomPlaylist {
-  id: string;
-  name: string;
-  cover: string;
-  songs: Song[];
-}
-
-const SAAVN_MIRRORS = [
-  'https://saavn.dev/api',
-  'https://jiosaavn-api-privatecvc2.vercel.app',
-  'https://saavn.sumit.co/api',
-];
+import { Song, CustomPlaylist, searchTracksAPI, fetchSpotifyPlaylistTracks } from './api';
 
 const POPULAR_SEARCHES = [
   { name: 'Arijit Singh', img: 'https://images.unsplash.com/photo-1511671782779-c97d3d27a1d4?w=200' },
@@ -79,79 +54,30 @@ export default function App() {
 
   useEffect(() => {
     setAudioModeAsync({ playsInSilentMode: true, shouldPlayInBackground: true }).catch(() => {});
-    loadSavedData();
-    loadHomeFeed();
-  }, []);
-
-  const loadSavedData = async () => {
-    try {
-      const l = await AsyncStorage.getItem('@musicon_likes');
-      const d = await AsyncStorage.getItem('@musicon_downloads');
-      const p = await AsyncStorage.getItem('@musicon_playlists');
-      if (l) setLikedSongs(JSON.parse(l));
-      if (d) setDownloads(JSON.parse(d));
-      if (p) setCustomPlaylists(JSON.parse(p));
-    } catch (e) {}
-  };
-
-  const searchTracksAPI = async (query: string, limit = 20): Promise<Song[]> => {
-    for (const baseUrl of SAAVN_MIRRORS) {
+    (async () => {
       try {
-        const res = await fetch(`${baseUrl}/search/songs?query=${encodeURIComponent(query)}&limit=${limit}`);
-        if (!res.ok) continue;
-        const json = await res.json();
-        const results = json?.data?.results || json?.results || [];
-        if (Array.isArray(results) && results.length > 0) {
-          const mapped: Song[] = results.map((item: any) => {
-            const dl = item.downloadUrl || [];
-            const bestAudio = dl.find((d: any) => d.quality === '320kbps')?.url || dl[dl.length - 1]?.url || '';
-            const imgs = item.image || [];
-            return {
-              id: String(item.id),
-              title: String(item.name || item.title || 'Unknown').replace(/&quot;/g, '"').replace(/&amp;/g, '&'),
-              artist: item.artists?.primary?.map((a: any) => a.name).join(', ') || item.primaryArtists || 'Unknown Artist',
-              image: imgs[imgs.length - 1]?.url || 'https://via.placeholder.com/300',
-              url: bestAudio.replace(/^http:\/\//i, 'https://'),
-              duration: Number(item.duration || 210),
-            };
-          });
-          const valid = mapped.filter((s) => s.url !== '');
-          if (valid.length > 0) return valid;
-        }
+        const l = await AsyncStorage.getItem('@musicon_likes');
+        const d = await AsyncStorage.getItem('@musicon_downloads');
+        const p = await AsyncStorage.getItem('@musicon_playlists');
+        if (l) setLikedSongs(JSON.parse(l));
+        if (d) setDownloads(JSON.parse(d));
+        if (p) setCustomPlaylists(JSON.parse(p));
       } catch (e) {}
-    }
-
-    try {
-      const res = await fetch(`https://discoveryprovider.audius.co/v1/tracks/search?query=${encodeURIComponent(query)}&app_name=MusicOn`);
-      const json = await res.json();
-      if (Array.isArray(json?.data) && json.data.length > 0) {
-        return json.data.slice(0, limit).map((t: any) => ({
-          id: `aud_${t.id}`,
-          title: t.title || 'Unknown Track',
-          artist: t.user?.name || 'Unknown Artist',
-          image: t.artwork?.['480x480'] || 'https://via.placeholder.com/300',
-          url: `https://discoveryprovider.audius.co/v1/tracks/${t.id}/stream?app_name=MusicOn`,
-          duration: Number(t.duration || 180),
-        }));
-      }
-    } catch (e) {}
-    return [];
-  };
-
-  const loadHomeFeed = async () => {
-    setLoading(true);
-    const tracks = await searchTracksAPI('Top Trending Hits Hindi English', 15);
-    setTrendingSongs(tracks);
-    setQueue(tracks);
-    setLoading(false);
-  };
+    })();
+    (async () => {
+      setLoading(true);
+      const tracks = await searchTracksAPI('Top Trending Hits Hindi English', 15);
+      setTrendingSongs(tracks);
+      setQueue(tracks);
+      setLoading(false);
+    })();
+  }, []);
 
   const handleSearch = async (q: string) => {
     setSearchQuery(q);
     if (!q.trim()) return;
     setLoading(true);
-    const results = await searchTracksAPI(q, 25);
-    setSearchResults(results);
+    setSearchResults(await searchTracksAPI(q, 25));
     setLoading(false);
   };
 
@@ -160,10 +86,7 @@ export default function App() {
       if (listContext && listContext.length > 0) setQueue(listContext);
       const offline = downloads.find((d) => d.id === song.id);
       const src = offline?.localUri ? offline.localUri : song.url;
-      if (!src) {
-        Alert.alert('Error', 'Audio stream paoa jayni.');
-        return;
-      }
+      if (!src) return Alert.alert('Error', 'Audio stream paoa jayni.');
       setCurrentSong(song);
       player.replace(src);
       player.play();
@@ -174,17 +97,13 @@ export default function App() {
 
   const togglePlayPause = () => {
     if (!currentSong) return;
-    try {
-      if (status.playing) player.pause();
-      else player.play();
-    } catch (e) {}
+    try { status.playing ? player.pause() : player.play(); } catch (e) {}
   };
 
   const playNext = () => {
     if (!currentSong || queue.length === 0) return;
     const idx = queue.findIndex((s) => s.id === currentSong.id);
-    const nextIdx = isShuffle ? Math.floor(Math.random() * queue.length) : (idx + 1) % queue.length;
-    playSong(queue[nextIdx]);
+    playSong(queue[isShuffle ? Math.floor(Math.random() * queue.length) : (idx + 1) % queue.length]);
   };
 
   const playPrevious = () => {
@@ -201,14 +120,10 @@ export default function App() {
   };
 
   const downloadSong = async (song: Song) => {
-    if (downloads.some((d) => d.id === song.id)) {
-      Alert.alert('Saved', 'Gan-ti age thekei offline downloads-e ache.');
-      return;
-    }
+    if (downloads.some((d) => d.id === song.id)) return Alert.alert('Saved', 'Gan-ti age thekei offline downloads-e ache.');
     try {
       setDownloadingIds((prev) => [...prev, song.id]);
-      const fileUri = `${FileSystem.documentDirectory}${song.id}.mp3`;
-      const res = await FileSystem.downloadAsync(song.url, fileUri);
+      const res = await FileSystem.downloadAsync(song.url, `${FileSystem.documentDirectory}${song.id}.mp3`);
       const updated = [{ ...song, localUri: res.uri }, ...downloads];
       setDownloads(updated);
       await AsyncStorage.setItem('@musicon_downloads', JSON.stringify(updated));
@@ -228,44 +143,15 @@ export default function App() {
   };
 
   const importSpotifyPlaylist = async () => {
-    const match = spotifyUrl.match(/playlist\/([a-zA-Z0-9]+)/);
-    if (!match) {
-      Alert.alert('Invalid Link', 'Sothik Spotify Playlist URL paste korun');
-      return;
-    }
     setImportingSpotify(true);
-    setImportProgress('Spotify playlist fetch kora hocche...');
     try {
-      const embedRes = await fetch(`https://open.spotify.com/embed/playlist/${match[1]}`, { headers: { 'User-Agent': 'Mozilla/5.0' } });
-      const html = await embedRes.text();
-      const jsonMatch = html.match(/<script id="__NEXT_DATA__" type="application\/json">(.+?)<\/script>/);
-      if (!jsonMatch) throw new Error('Playlist private ba read kora jacche na.');
-      const entity = JSON.parse(jsonMatch[1])?.props?.pageProps?.state?.data?.entity;
-      const trackList = entity?.trackList || [];
-      if (trackList.length === 0) throw new Error('Ei playlist-e kono public gan paoa jayni.');
-
-      const matchedSongs: Song[] = [];
-      const maxImport = Math.min(trackList.length, 25);
-      for (let i = 0; i < maxImport; i++) {
-        const t = trackList[i];
-        setImportProgress(`Matching (${i + 1}/${maxImport}): ${t.title}`);
-        const found = await searchTracksAPI(`${t.title} ${t.subtitle || ''}`.trim(), 1);
-        if (found.length > 0) matchedSongs.push(found[0]);
-      }
-      if (matchedSongs.length === 0) throw new Error('Gan-gulo online library-te match kora jayni.');
-
-      const newPl: CustomPlaylist = {
-        id: `sp_${match[1]}_${Date.now()}`,
-        name: entity?.name || 'Spotify Imported Playlist',
-        cover: entity?.coverArt?.sources?.[0]?.url || 'https://images.unsplash.com/photo-1514525253161-7a46d19cd819?w=300',
-        songs: matchedSongs,
-      };
+      const newPl = await fetchSpotifyPlaylistTracks(spotifyUrl, setImportProgress);
       const updated = [newPl, ...customPlaylists];
       setCustomPlaylists(updated);
       await AsyncStorage.setItem('@musicon_playlists', JSON.stringify(updated));
       setShowSpotifyModal(false);
       setSpotifyUrl('');
-      Alert.alert('Success!', `${matchedSongs.length} ti gan add hoyeche!`);
+      Alert.alert('Success!', `${newPl.songs.length} ti gan add hoyeche!`);
     } catch (err: any) {
       Alert.alert('Import Error', err.message || 'Playlist import kora jayni.');
     } finally {
@@ -276,9 +162,7 @@ export default function App() {
 
   const formatTime = (sec: number) => {
     if (!sec || isNaN(sec)) return '0:00';
-    const m = Math.floor(sec / 60);
-    const s = Math.floor(sec % 60);
-    return `${m}:${s < 10 ? '0' : ''}${s}`;
+    return `${Math.floor(sec / 60)}:${Math.floor(sec % 60) < 10 ? '0' : ''}${Math.floor(sec % 60)}`;
   };
 
   const renderSongRow = (item: Song, listContext: Song[], isOfflineTab = false) => {
@@ -286,7 +170,6 @@ export default function App() {
     const isDownloaded = downloads.some((d) => d.id === item.id);
     const isDownloading = downloadingIds.includes(item.id);
     const isCurrent = currentSong?.id === item.id;
-
     return (
       <TouchableOpacity key={item.id} style={[styles.songRow, isCurrent && styles.activeSongRow]} onPress={() => playSong(item, listContext)}>
         <Image source={{ uri: item.image }} style={styles.rowArt} />
@@ -298,9 +181,7 @@ export default function App() {
           <Ionicons name={isLiked ? 'heart' : 'heart-outline'} size={21} color={isLiked ? '#EC4899' : '#9CA3AF'} />
         </TouchableOpacity>
         {isOfflineTab ? (
-          <TouchableOpacity onPress={() => deleteDownload(item)} style={styles.iconAction}>
-            <Ionicons name="trash-outline" size={21} color="#EF4444" />
-          </TouchableOpacity>
+          <TouchableOpacity onPress={() => deleteDownload(item)} style={styles.iconAction}><Ionicons name="trash-outline" size={21} color="#EF4444" /></TouchableOpacity>
         ) : (
           <TouchableOpacity onPress={() => downloadSong(item)} disabled={isDownloading || isDownloaded} style={styles.iconAction}>
             {isDownloading ? <ActivityIndicator size="small" color="#A855F7" /> : <Ionicons name={isDownloaded ? 'checkmark-circle' : 'download-outline'} size={21} color={isDownloaded ? '#22C55E' : '#9CA3AF'} />}
@@ -322,32 +203,21 @@ export default function App() {
               <Text style={styles.brandText}>Music<Text style={{ color: '#EC4899' }}>On</Text></Text>
             </View>
             <View style={{ flexDirection: 'row' }}>
-              <TouchableOpacity onPress={() => setActiveTab('search')} style={styles.headerIconBtn}>
-                <Ionicons name="search" size={22} color="#FFF" />
-              </TouchableOpacity>
-              <TouchableOpacity onPress={() => setShowSpotifyModal(true)} style={styles.headerIconBtn}>
-                <Ionicons name="cloud-download-outline" size={22} color="#A855F7" />
-              </TouchableOpacity>
+              <TouchableOpacity onPress={() => setActiveTab('search')} style={styles.headerIconBtn}><Ionicons name="search" size={22} color="#FFF" /></TouchableOpacity>
+              <TouchableOpacity onPress={() => setShowSpotifyModal(true)} style={styles.headerIconBtn}><Ionicons name="cloud-download-outline" size={22} color="#A855F7" /></TouchableOpacity>
             </View>
           </View>
-
           <View style={styles.heroCard}>
             <View style={{ flex: 1 }}>
               <Text style={styles.heroGreet}>Good Morning!</Text>
               <Text style={styles.heroTitle}>Let's play{'\n'}some music</Text>
               <TouchableOpacity style={styles.heroPlayBtn} onPress={() => trendingSongs.length > 0 && playSong(trendingSongs[0], trendingSongs)}>
-                <Ionicons name="play" size={20} color="#FFF" />
-                <Text style={styles.heroPlayText}>Play Trending</Text>
+                <Ionicons name="play" size={20} color="#FFF" /><Text style={styles.heroPlayText}>Play Trending</Text>
               </TouchableOpacity>
             </View>
             <Image source={{ uri: 'https://images.unsplash.com/photo-1518609878373-06d740f60d8b?w=400' }} style={styles.heroImage} />
           </View>
-
-          <View style={styles.sectionHeader}>
-            <Text style={styles.sectionTitle}>Trending Today</Text>
-            <TouchableOpacity onPress={() => setActiveTab('search')}><Text style={styles.seeAll}>See all</Text></TouchableOpacity>
-          </View>
-
+          <View style={styles.sectionHeader}><Text style={styles.sectionTitle}>Trending Today</Text><TouchableOpacity onPress={() => setActiveTab('search')}><Text style={styles.seeAll}>See all</Text></TouchableOpacity></View>
           {loading ? <ActivityIndicator size="large" color="#A855F7" style={{ marginVertical: 20 }} /> : (
             <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={{ paddingLeft: 16 }}>
               {trendingSongs.slice(0, 8).map((song) => (
@@ -359,17 +229,14 @@ export default function App() {
               ))}
             </ScrollView>
           )}
-
           <View style={styles.sectionHeader}><Text style={styles.sectionTitle}>Made For You</Text></View>
           <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={{ paddingLeft: 16 }}>
             {DAILY_MIXES.map((mix, idx) => (
               <TouchableOpacity key={idx} style={[styles.mixCard, { borderColor: mix.color }]} onPress={() => { setActiveTab('search'); handleSearch(mix.query); }}>
-                <Image source={{ uri: mix.img }} style={styles.mixImg} />
-                <View style={styles.mixOverlay}><Text style={styles.mixTitle}>{mix.title}</Text></View>
+                <Image source={{ uri: mix.img }} style={styles.mixImg} /><View style={styles.mixOverlay}><Text style={styles.mixTitle}>{mix.title}</Text></View>
               </TouchableOpacity>
             ))}
           </ScrollView>
-
           <View style={styles.sectionHeader}><Text style={styles.sectionTitle}>Top Picks For You</Text></View>
           {trendingSongs.map((s) => renderSongRow(s, trendingSongs))}
         </ScrollView>
@@ -390,9 +257,7 @@ export default function App() {
               <Text style={styles.sectionTitle}>Popular Searches</Text>
               {POPULAR_SEARCHES.map((item, i) => (
                 <TouchableOpacity key={i} style={styles.popularRow} onPress={() => handleSearch(item.name)}>
-                  <Image source={{ uri: item.img }} style={styles.popularImg} />
-                  <Text style={styles.popularName}>{item.name}</Text>
-                  <Ionicons name="chevron-forward" size={20} color="#9CA3AF" />
+                  <Image source={{ uri: item.img }} style={styles.popularImg} /><Text style={styles.popularName}>{item.name}</Text><Ionicons name="chevron-forward" size={20} color="#9CA3AF" />
                 </TouchableOpacity>
               ))}
             </ScrollView>
@@ -404,18 +269,67 @@ export default function App() {
         <ScrollView contentContainerStyle={{ paddingBottom: 140 }}>
           <View style={styles.topHeader}>
             <Text style={styles.pageTitle}>Your Library</Text>
-            <TouchableOpacity style={styles.spotifyBtn} onPress={() => setShowSpotifyModal(true)}>
-              <Ionicons name="add-circle" size={18} color="#000" />
-              <Text style={styles.spotifyBtnText}>Import Spotify</Text>
-            </TouchableOpacity>
+            <TouchableOpacity style={styles.spotifyBtn} onPress={() => setShowSpotifyModal(true)}><Ionicons name="add-circle" size={18} color="#000" /><Text style={styles.spotifyBtnText}>Import Spotify</Text></TouchableOpacity>
           </View>
           <TouchableOpacity style={styles.libraryCard} onPress={() => setSelectedPlaylist({ id: 'liked', name: 'Liked Songs', cover: '', songs: likedSongs })}>
             <View style={styles.likedIconBox}><Ionicons name="heart" size={28} color="#FFF" /></View>
-            <View style={{ flex: 1, marginLeft: 14 }}>
-              <Text style={styles.libTitle}>Liked Songs</Text>
-              <Text style={styles.libSub}>{likedSongs.length} songs</Text>
-            </View>
+            <View style={{ flex: 1, marginLeft: 14 }}><Text style={styles.libTitle}>Liked Songs</Text><Text style={styles.libSub}>{likedSongs.length} songs</Text></View>
             <Ionicons name="chevron-forward" size={20} color="#9CA3AF" />
           </TouchableOpacity>
           {customPlaylists.map((pl) => (
-          
+            <TouchableOpacity key={pl.id} style={styles.libraryCard} onPress={() => setSelectedPlaylist(pl)}>
+              <Image source={{ uri: pl.cover }} style={styles.libCover} />
+              <View style={{ flex: 1, marginLeft: 14 }}><Text style={styles.libTitle}>{pl.name}</Text><Text style={styles.libSub}>Spotify Imported - {pl.songs.length} songs</Text></View>
+              <Ionicons name="chevron-forward" size={20} color="#9CA3AF" />
+            </TouchableOpacity>
+          ))}
+        </ScrollView>
+      )}
+
+      {activeTab === 'downloads' && (
+        <View style={{ flex: 1 }}>
+          <View style={styles.topHeader}><Text style={styles.pageTitle}>Downloads</Text></View>
+          <View style={styles.downloadBanner}>
+            <View style={styles.dlBadge}><Ionicons name="arrow-down" size={26} color="#FFF" /></View>
+            <Text style={styles.dlHeading}>Your downloads (Offline)</Text><Text style={styles.dlSub}>{downloads.length} songs saved without internet</Text>
+          </View>
+          <FlatList data={downloads} keyExtractor={(item) => item.id} renderItem={({ item }) => renderSongRow(item, downloads, true)} contentContainerStyle={{ paddingBottom: 140 }} ListEmptyComponent={<Text style={styles.emptyCenter}>Kono gan offline download kora nei.</Text>} />
+        </View>
+      )}
+
+      {activeTab === 'profile' && (
+        <ScrollView contentContainerStyle={{ padding: 16, paddingBottom: 140 }}>
+          <View style={styles.profileHero}>
+            <View style={styles.logoCircle}><Ionicons name="headset" size={44} color="#EC4899" /></View>
+            <Text style={styles.brandTextLarge}>Music<Text style={{ color: '#EC4899' }}>On</Text></Text>
+            <Text style={styles.tagline}>Your Music. Your Playlist. Your Freedom.</Text><Text style={styles.versionTag}>Version 2.0.0 - Ad-Free</Text>
+          </View>
+          <TouchableOpacity style={styles.settingItem} onPress={() => setShowEqualizer(true)}>
+            <Ionicons name="options" size={22} color="#A855F7" />
+            <View style={{ flex: 1, marginLeft: 14 }}><Text style={styles.settingTitle}>Equalizer & Playback</Text><Text style={styles.settingSub}>5-Band Audio Equalizer ({eqPreset})</Text></View>
+            <Ionicons name="chevron-forward" size={20} color="#9CA3AF" />
+          </TouchableOpacity>
+          <TouchableOpacity style={styles.settingItem} onPress={() => setShowSpotifyModal(true)}>
+            <Ionicons name="cloud-download" size={22} color="#22C55E" />
+            <View style={{ flex: 1, marginLeft: 14 }}><Text style={styles.settingTitle}>Spotify Library Sync</Text><Text style={styles.settingSub}>Paste public Spotify playlist link</Text></View>
+            <Ionicons name="chevron-forward" size={20} color="#9CA3AF" />
+          </TouchableOpacity>
+          <TouchableOpacity style={styles.githubBtn} onPress={() => Linking.openURL('https://github.com/suvankar45/MusicOn')}>
+            <Ionicons name="logo-github" size={22} color="#FFF" /><Text style={styles.githubBtnText}>Open Source on GitHub</Text>
+          </TouchableOpacity>
+        </ScrollView>
+      )}
+
+      {currentSong && (
+        <TouchableOpacity style={styles.miniPlayer} activeOpacity={0.9} onPress={() => setShowFullPlayer(true)}>
+          <Image source={{ uri: currentSong.image }} style={styles.miniArt} />
+          <View style={{ flex: 1, marginHorizontal: 10 }}><Text style={styles.miniTitle} numberOfLines={1}>{currentSong.title}</Text><Text style={styles.miniArtist} numberOfLines={1}>{currentSong.artist}</Text></View>
+          <TouchableOpacity onPress={() => toggleLike(currentSong)} style={{ padding: 6 }}><Ionicons name={likedSongs.some((s) => s.id === currentSong.id) ? 'heart' : 'heart-outline'} size={22} color="#EC4899" /></TouchableOpacity>
+          <TouchableOpacity onPress={togglePlayPause} style={styles.miniPlayBtn}><Ionicons name={status.playing ? 'pause' : 'play'} size={22} color="#FFF" /></TouchableOpacity>
+        </TouchableOpacity>
+      )}
+
+      <View style={styles.bottomNav}>
+        {[{ key: 'home', label: 'Home', icon: 'home' }, { key: 'search', label: 'Search', icon: 'search' }, { key: 'library', label: 'Your Library', icon: 'library' }, { key: 'downloads', label: 'Downloads', icon: 'arrow-down-circle' }, { key: 'profile', label: 'Profile', icon: 'person' }].map((tab: any) => (
+          <TouchableOpacity key={tab.key} style={styles.navItem} onPress={() => setActiveTab(tab.key)}>
+            <Ionicons 
