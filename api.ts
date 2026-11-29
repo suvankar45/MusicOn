@@ -24,12 +24,12 @@ export interface CustomPlaylist {
 }
 
 const SAAVN_MIRRORS = [
+  'https://saavn.sumit.co/api',
   'https://saavn.dev/api',
   'https://jiosaavn-api-privatecvc2.vercel.app',
-  'https://saavn.sumit.co/api',
 ];
 
-async function fetchWithTimeout(url: string, options: any = {}, ms = 4500) {
+async function fetchWithTimeout(url: string, options: any = {}, ms = 5000) {
   const controller = new AbortController();
   const id = setTimeout(() => controller.abort(), ms);
   try {
@@ -46,7 +46,7 @@ function cleanText(str: any): string {
   return String(str || '').replace(/&quot;/g, '"').replace(/&amp;/g, '&').replace(/&#039;/g, "'").trim();
 }
 
-function pickAudioByQuality(dl: any[], quality: '320kbps' | '160kbps' | '96kbps' = '320kbps'): string {
+function pickAudio(dl: any[], quality: '320kbps' | '160kbps' | '96kbps' = '320kbps'): string {
   if (!Array.isArray(dl) || dl.length === 0) return '';
   const exact = dl.find((d: any) => d.quality === quality)?.url;
   if (exact) return exact.replace(/^http:\/\//i, 'https://');
@@ -56,24 +56,20 @@ function pickAudioByQuality(dl: any[], quality: '320kbps' | '160kbps' | '96kbps'
 
 export async function getSearchSuggestions(query: string): Promise<{ text: string; type: string; song?: Song }[]> {
   const q = query.trim();
-  if (!q) return [];
-  const list: { text: string; type: string; song?: Song }[] = [];
+  if (q.length < 2) return [];
+  const songs = await searchTracksAPI(q, 6, 'all', '320kbps');
+  const out: { text: string; type: string; song?: Song }[] = [];
+  const seenArtists = new Set<string>();
 
-  try {
-    const res = await fetchWithTimeout(`https://suggestqueries.google.com/complete/search?client=firefox&ds=yt&q=${encodeURIComponent(q)}`, {}, 2500);
-    if (res.ok) {
-      const json = await res.json();
-      const terms: string[] = Array.isArray(json?.[1]) ? json[1].slice(0, 5) : [];
-      terms.forEach((t) => list.push({ text: t, type: 'Suggestion' }));
+  songs.forEach((s) => {
+    out.push({ text: `${s.title} • ${s.artist}`, type: 'Play Song', song: s });
+    const mainArtist = s.artist.split(',')[0].trim();
+    if (mainArtist && !seenArtists.has(mainArtist.toLowerCase()) && seenArtists.size < 2) {
+      seenArtists.add(mainArtist.toLowerCase());
+      out.push({ text: mainArtist, type: 'Artist' });
     }
-  } catch (e) {}
-
-  try {
-    const quickSongs = await searchTracksAPI(q, 4, 'all');
-    quickSongs.forEach((s) => list.push({ text: `${s.title} - ${s.artist}`, type: 'Song', song: s }));
-  } catch (e) {}
-
-  return list;
+  });
+  return out.slice(0, 7);
 }
 
 export async function searchTracksAPI(
@@ -102,7 +98,7 @@ export async function searchTracksAPI(
             artist: cleanText(item.artists?.primary?.map((a: any) => a.name).join(', ') || item.primaryArtists || 'Unknown Artist'),
             album: cleanText(item.album?.name || ''),
             image: imgs[imgs.length - 1]?.url || 'https://via.placeholder.com/300',
-            url: pickAudioByQuality(item.downloadUrl || [], quality),
+            url: pickAudio(item.downloadUrl || [], quality),
             duration: Number(item.duration || 210),
           };
         }).filter((s) => s.url !== '');
@@ -111,12 +107,12 @@ export async function searchTracksAPI(
     } catch (e) {}
   }
 
-  if (combined.length < 5) {
+  if (combined.length < 4) {
     try {
       const res = await fetchWithTimeout(`https://discoveryprovider.audius.co/v1/tracks/search?query=${encodeURIComponent(searchTerm)}&app_name=MusicOn`);
       const json = await res.json();
       if (Array.isArray(json?.data)) {
-        const audTracks: Song[] = json.data.slice(0, 15).map((t: any) => ({
+        const audTracks: Song[] = json.data.slice(0, 12).map((t: any) => ({
           id: `aud_${t.id}`,
           title: cleanText(t.title || 'Unknown Track'),
           artist: cleanText(t.user?.name || 'Unknown Artist'),
@@ -150,7 +146,7 @@ export async function searchTracksAPI(
   });
 }
 
-export async function searchAlbumsAPI(query: string, limit = 12): Promise<AlbumItem[]> {
+export async function searchAlbumsAPI(query: string, limit = 10): Promise<AlbumItem[]> {
   for (const baseUrl of SAAVN_MIRRORS) {
     try {
       const res = await fetchWithTimeout(`${baseUrl}/search/albums?query=${encodeURIComponent(query)}&limit=${limit}`);
@@ -184,7 +180,7 @@ export async function fetchAlbumSongs(albumId: string, fallbackTitle: string): P
           artist: cleanText(item.artists?.primary?.map((a: any) => a.name).join(', ') || 'Artist'),
           album: fallbackTitle,
           image: (item.image || [])[(item.image || []).length - 1]?.url || 'https://via.placeholder.com/300',
-          url: pickAudioByQuality(item.downloadUrl || [], '320kbps'),
+          url: pickAudio(item.downloadUrl || [], '320kbps'),
           duration: Number(item.duration || 210),
         })).filter((s) => s.url !== '');
       }
@@ -210,7 +206,6 @@ export async function fetchSpotifyPlaylistTracks(spotifyUrl: string, onProgress:
   const match = spotifyUrl.match(/playlist\/([a-zA-Z0-9]+)/);
   if (!match) throw new Error('Sothik Spotify Playlist URL paste korun');
   const playlistId = match[1];
-
   onProgress('Spotify playlist check kora hocche...');
   let playlistName = 'Spotify Imported Playlist';
   let playlistCover = 'https://images.unsplash.com/photo-1514525253161-7a46d19cd819?w=300';
@@ -228,7 +223,7 @@ export async function fetchSpotifyPlaylistTracks(spotifyUrl: string, onProgress:
           playlistCover = meta.images?.[0]?.url || playlistCover;
           const total = Math.min(meta.tracks?.total || 0, 300);
           for (let offset = 0; offset < total; offset += 100) {
-            onProgress(`Fetching tracks (${offset}/${total})...`);
+            onProgress(`Fetching (${offset}/${total})...`);
             const pageRes = await fetchWithTimeout(`https://api.spotify.com/v1/playlists/${playlistId}/tracks?limit=100&offset=${offset}&fields=items(track(name,artists(name)))`, { headers: { Authorization: `Bearer ${tokenJson.accessToken}` } }, 6000);
             if (!pageRes.ok) break;
             const pageJson = await pageRes.json();
@@ -258,9 +253,7 @@ export async function fetchSpotifyPlaylistTracks(spotifyUrl: string, onProgress:
     onProgress(`Syncing (${matchedSongs.length} added / ${Math.min(i + 4, rawTracks.length)} of ${rawTracks.length})...`);
     const results = await Promise.allSettled(batch.map((t) => searchTracksAPI(`${t.title} ${t.artist}`.trim(), 1)));
     for (const r of results) {
-      if (r.status === 'fulfilled' && r.value.length > 0 && !matchedSongs.some((s) => s.id === r.value[0].id)) {
-        matchedSongs.push(r.value[0]);
-      }
+      if (r.status === 'fulfilled' && r.value.length > 0 && !matchedSongs.some((s) => s.id === r.value[0].id)) matchedSongs.push(r.value[0]);
     }
   }
   if (matchedSongs.length === 0) throw new Error('Gan-gulo match kora jayni.');
