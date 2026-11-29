@@ -1,5 +1,5 @@
 import React, { useState, useEffect } from 'react';
-import { Text, View, TouchableOpacity, Image, ActivityIndicator, SafeAreaView, Alert, StatusBar } from 'react-native';
+import { Text, View, TouchableOpacity, Image, ActivityIndicator, SafeAreaView, Alert, StatusBar, BackHandler } from 'react-native';
 import { useAudioPlayer, useAudioPlayerStatus, setAudioModeAsync } from 'expo-audio';
 import * as FileSystem from 'expo-file-system/legacy';
 import AsyncStorage from '@react-native-async-storage/async-storage';
@@ -12,7 +12,9 @@ import { HomeTab, SearchTab, LibraryTab, DownloadsTab, ProfileTab } from './Scre
 export default function App() {
   const [activeTab, setActiveTab] = useState<'home' | 'search' | 'library' | 'downloads' | 'profile'>('home');
   const [searchQuery, setSearchQuery] = useState('');
-  const [trendingSongs, setTrendingSongs] = useState<Song[]>([]);
+  const [searchFilter, setSearchFilter] = useState<'all' | 'song' | 'artist' | 'album' | 'lyricist'>('all');
+  const [homeCategory, setHomeCategory] = useState('All');
+  const [homeSections, setHomeSections] = useState<{ title: string; songs: Song[] }[]>([]);
   const [searchResults, setSearchResults] = useState<Song[]>([]);
   const [likedSongs, setLikedSongs] = useState<Song[]>([]);
   const [customPlaylists, setCustomPlaylists] = useState<CustomPlaylist[]>([]);
@@ -43,6 +45,22 @@ export default function App() {
   const player = useAudioPlayer(null);
   const status = useAudioPlayerStatus(player);
 
+  // Hardware Back Button & Edge Swipe Back Gesture Handler
+  useEffect(() => {
+    const onBackPress = () => {
+      if (showCreatePlaylist) { setShowCreatePlaylist(false); return true; }
+      if (songToAdd) { setSongToAdd(null); return true; }
+      if (showSpotifyModal) { setShowSpotifyModal(false); return true; }
+      if (showEqualizer) { setShowEqualizer(false); return true; }
+      if (showFullPlayer) { setShowFullPlayer(false); return true; }
+      if (selectedPlaylist) { setSelectedPlaylist(null); return true; }
+      if (activeTab !== 'home') { setActiveTab('home'); return true; }
+      return false;
+    };
+    const sub = BackHandler.addEventListener('hardwareBackPress', onBackPress);
+    return () => sub.remove();
+  }, [showCreatePlaylist, songToAdd, showSpotifyModal, showEqualizer, showFullPlayer, selectedPlaylist, activeTab]);
+
   useEffect(() => {
     setAudioModeAsync({ playsInSilentMode: true, shouldPlayInBackground: true }).catch(() => {});
     (async () => {
@@ -55,20 +73,67 @@ export default function App() {
         if (p) setCustomPlaylists(JSON.parse(p));
       } catch (e) {}
     })();
-    (async () => {
-      setLoading(true);
-      const tracks = await searchTracksAPI('Top Trending Hits Hindi English', 15);
-      setTrendingSongs(tracks);
-      setQueue(tracks);
-      setLoading(false);
-    })();
+    loadCategoryFeed('All');
   }, []);
 
-  const handleSearch = async (q: string) => {
+  const loadCategoryFeed = async (cat: string) => {
+    setHomeCategory(cat);
+    setLoading(true);
+    const configs: Record<string, { title: string; query: string; limit: number }[]> = {
+      All: [
+        { title: 'Top 50 Global & India Hits', query: 'Top 50 India Hits 2026', limit: 25 },
+        { title: 'Latest Hindi & Bollywood Trending', query: 'Latest Bollywood Hindi Hits', limit: 15 },
+        { title: 'Latest Bengali Hits', query: 'Latest Bengali Songs Arijit Anupam', limit: 15 },
+        { title: 'Trending Phonk & Bass', query: 'Brazilian Phonk Drift Bass', limit: 15 },
+        { title: 'Punjabi & Pakistani Chartbusters', query: 'Latest Punjabi Pakistani Coke Studio Hits', limit: 15 },
+        { title: 'South Indian Hits (Tamil & Telugu)', query: 'Latest Tamil Telugu Anirudh Hits', limit: 15 },
+        { title: 'Bihari & Bhojpuri Trending', query: 'Latest Bhojpuri Bihari Hit Songs', limit: 15 },
+        { title: 'English Pop & All-Time Classics', query: 'Top English Pop Classics Hits', limit: 15 },
+      ],
+      Hindi: [
+        { title: 'Top 50 Hindi Songs', query: 'Top 50 Hindi Bollywood Songs', limit: 30 },
+        { title: 'Bollywood All-Time Romantic', query: 'Bollywood All Time Romantic Hits', limit: 20 },
+      ],
+      Bengali: [
+        { title: 'Top 50 Bengali Hits', query: 'Top Bengali Movie Songs Modern', limit: 30 },
+        { title: 'Bengali All-Time Classics', query: 'Bengali Evergreen Hits Kishore Kumar', limit: 20 },
+      ],
+      English: [
+        { title: 'Top 50 English Global', query: 'Top 50 Global English Hits', limit: 30 },
+        { title: 'English All-Time Legends', query: 'English All Time Greatest Hits', limit: 20 },
+      ],
+      Punjabi: [
+        { title: 'Top 50 Punjabi & Pakistani', query: 'Latest Punjabi Diljit AP Dhillon Atif', limit: 30 },
+      ],
+      South: [
+        { title: 'Top 50 South (Tamil/Telugu/Malayalam)', query: 'Latest South Indian Hit Songs', limit: 30 },
+      ],
+      Bihari: [
+        { title: 'Top 50 Bihari & Bhojpuri', query: 'Top Bhojpuri Bihari Trending Songs', limit: 30 },
+      ],
+      Phonk: [
+        { title: 'Trending Phonk & Gym Bass', query: 'Phonk Aggressive Drift Gym Mix', limit: 30 },
+      ],
+    };
+
+    const list = configs[cat] || configs.All;
+    const loaded = await Promise.all(
+      list.map(async (item) => ({
+        title: item.title,
+        songs: await searchTracksAPI(item.query, item.limit),
+      }))
+    );
+    const valid = loaded.filter((sec) => sec.songs.length > 0);
+    setHomeSections(valid);
+    if (valid.length > 0) setQueue(valid[0].songs);
+    setLoading(false);
+  };
+
+  const handleSearch = async (q: string, f = searchFilter) => {
     setSearchQuery(q);
     if (!q.trim()) return;
     setLoading(true);
-    setSearchResults(await searchTracksAPI(q, 25));
+    setSearchResults(await searchTracksAPI(q, 30, f));
     setLoading(false);
   };
 
@@ -135,7 +200,7 @@ export default function App() {
     setNewPlaylistName('');
     setShowCreatePlaylist(false);
     if (songToAdd) {
-      Alert.alert('Added!', `"${songToAdd.title}" notun playlist "${newPl.name}"-e add hoyeche!`);
+      Alert.alert('Added!', `"${songToAdd.title}" "${newPl.name}"-e add hoyeche!`);
       setSongToAdd(null);
     }
   };
@@ -143,8 +208,7 @@ export default function App() {
   const addSongToPlaylist = async (playlistId: string) => {
     if (!songToAdd) return;
     const updated = customPlaylists.map((pl) => {
-      if (pl.id !== playlistId) return pl;
-      if (pl.songs.some((s) => s.id === songToAdd.id)) return pl;
+      if (pl.id !== playlistId || pl.songs.some((s) => s.id === songToAdd.id)) return pl;
       return { ...pl, songs: [songToAdd, ...pl.songs] };
     });
     setCustomPlaylists(updated);
@@ -209,14 +273,10 @@ export default function App() {
         <Image source={{ uri: item.image }} style={styles.rowArt} />
         <View style={{ flex: 1, marginLeft: 10 }}>
           <Text style={[styles.rowTitle, isCurrent && { color: '#C084FC' }]} numberOfLines={1}>{item.title}</Text>
-          <Text style={styles.rowArtist} numberOfLines={1}>{item.artist}</Text>
+          <Text style={styles.rowArtist} numberOfLines={1}>{item.artist}{item.album ? ` • ${item.album}` : ''}</Text>
         </View>
-        <TouchableOpacity onPress={() => setSongToAdd(item)} style={styles.iconAction}>
-          <Ionicons name="add-circle-outline" size={21} color="#C084FC" />
-        </TouchableOpacity>
-        <TouchableOpacity onPress={() => toggleLike(item)} style={styles.iconAction}>
-          <Ionicons name={isLiked ? 'heart' : 'heart-outline'} size={21} color={isLiked ? '#EC4899' : '#9CA3AF'} />
-        </TouchableOpacity>
+        <TouchableOpacity onPress={() => setSongToAdd(item)} style={styles.iconAction}><Ionicons name="add-circle-outline" size={21} color="#C084FC" /></TouchableOpacity>
+        <TouchableOpacity onPress={() => toggleLike(item)} style={styles.iconAction}><Ionicons name={isLiked ? 'heart' : 'heart-outline'} size={21} color={isLiked ? '#EC4899' : '#9CA3AF'} /></TouchableOpacity>
         {isOfflineTab ? (
           <TouchableOpacity onPress={() => deleteDownload(item)} style={styles.iconAction}><Ionicons name="trash-outline" size={21} color="#EF4444" /></TouchableOpacity>
         ) : (
@@ -231,8 +291,8 @@ export default function App() {
   return (
     <SafeAreaView style={styles.container}>
       <StatusBar barStyle="light-content" backgroundColor="#0B0714" />
-      {activeTab === 'home' && <HomeTab setActiveTab={setActiveTab} setShowSpotifyModal={setShowSpotifyModal} trendingSongs={trendingSongs} playSong={playSong} loading={loading} handleSearch={handleSearch} renderSongRow={renderSongRow} />}
-      {activeTab === 'search' && <SearchTab searchQuery={searchQuery} setSearchQuery={setSearchQuery} handleSearch={handleSearch} loading={loading} searchResults={searchResults} renderSongRow={renderSongRow} />}
+      {activeTab === 'home' && <HomeTab setActiveTab={setActiveTab} setShowSpotifyModal={setShowSpotifyModal} homeCategory={homeCategory} loadCategoryFeed={loadCategoryFeed} homeSections={homeSections} playSong={playSong} loading={loading} renderSongRow={renderSongRow} />}
+      {activeTab === 'search' && <SearchTab searchQuery={searchQuery} setSearchQuery={setSearchQuery} searchFilter={searchFilter} setSearchFilter={setSearchFilter} handleSearch={handleSearch} loading={loading} searchResults={searchResults} renderSongRow={renderSongRow} />}
       {activeTab === 'library' && <LibraryTab setShowSpotifyModal={setShowSpotifyModal} setShowCreatePlaylist={setShowCreatePlaylist} setSelectedPlaylist={setSelectedPlaylist} likedSongs={likedSongs} customPlaylists={customPlaylists} />}
       {activeTab === 'downloads' && <DownloadsTab downloads={downloads} renderSongRow={renderSongRow} />}
       {activeTab === 'profile' && <ProfileTab setShowEqualizer={setShowEqualizer} eqPreset={eqPreset} setShowSpotifyModal={setShowSpotifyModal} />}
