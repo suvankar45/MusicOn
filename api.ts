@@ -3,7 +3,6 @@ export interface Song {
   title: string;
   artist: string;
   album?: string;
-  albumId?: string;
   image: string;
   url: string;
   duration?: number;
@@ -15,7 +14,6 @@ export interface AlbumItem {
   title: string;
   subtitle: string;
   image: string;
-  language?: string;
 }
 
 export interface CustomPlaylist {
@@ -48,6 +46,14 @@ function cleanText(str: any): string {
   return String(str || '').replace(/&quot;/g, '"').replace(/&amp;/g, '&').replace(/&#039;/g, "'").trim();
 }
 
+function pickAudioByQuality(dl: any[], quality: '320kbps' | '160kbps' | '96kbps' = '320kbps'): string {
+  if (!Array.isArray(dl) || dl.length === 0) return '';
+  const exact = dl.find((d: any) => d.quality === quality)?.url;
+  if (exact) return exact.replace(/^http:\/\//i, 'https://');
+  const fallback = quality === '96kbps' ? dl[0]?.url : dl[dl.length - 1]?.url;
+  return (fallback || '').replace(/^http:\/\//i, 'https://');
+}
+
 export async function getSearchSuggestions(query: string): Promise<{ text: string; type: string; song?: Song }[]> {
   const q = query.trim();
   if (!q) return [];
@@ -64,15 +70,18 @@ export async function getSearchSuggestions(query: string): Promise<{ text: strin
 
   try {
     const quickSongs = await searchTracksAPI(q, 4, 'all');
-    quickSongs.forEach((s) => {
-      list.push({ text: `${s.title} - ${s.artist}`, type: 'Song', song: s });
-    });
+    quickSongs.forEach((s) => list.push({ text: `${s.title} - ${s.artist}`, type: 'Song', song: s }));
   } catch (e) {}
 
   return list;
 }
 
-export async function searchTracksAPI(query: string, limit = 25, filter: 'all' | 'song' | 'artist' | 'album' | 'lyricist' = 'all'): Promise<Song[]> {
+export async function searchTracksAPI(
+  query: string,
+  limit = 25,
+  filter: 'all' | 'song' | 'artist' | 'album' | 'lyricist' = 'all',
+  quality: '320kbps' | '160kbps' | '96kbps' = '320kbps'
+): Promise<Song[]> {
   const cleanQ = query.trim();
   if (!cleanQ) return [];
   const searchTerm = filter === 'lyricist' ? `${cleanQ} lyrics` : cleanQ;
@@ -86,17 +95,14 @@ export async function searchTracksAPI(query: string, limit = 25, filter: 'all' |
       const results = json?.data?.results || json?.results || [];
       if (Array.isArray(results) && results.length > 0) {
         combined = results.map((item: any) => {
-          const dl = item.downloadUrl || [];
-          const bestAudio = dl.find((d: any) => d.quality === '320kbps')?.url || dl[dl.length - 1]?.url || '';
           const imgs = item.image || [];
           return {
             id: String(item.id),
             title: cleanText(item.name || item.title || 'Unknown'),
             artist: cleanText(item.artists?.primary?.map((a: any) => a.name).join(', ') || item.primaryArtists || 'Unknown Artist'),
             album: cleanText(item.album?.name || ''),
-            albumId: String(item.album?.id || ''),
             image: imgs[imgs.length - 1]?.url || 'https://via.placeholder.com/300',
-            url: bestAudio.replace(/^http:\/\//i, 'https://'),
+            url: pickAudioByQuality(item.downloadUrl || [], quality),
             duration: Number(item.duration || 210),
           };
         }).filter((s) => s.url !== '');
@@ -152,15 +158,12 @@ export async function searchAlbumsAPI(query: string, limit = 12): Promise<AlbumI
       const json = await res.json();
       const results = json?.data?.results || json?.results || [];
       if (Array.isArray(results) && results.length > 0) {
-        return results.map((al: any) => {
-          const imgs = al.image || [];
-          return {
-            id: String(al.id),
-            title: cleanText(al.name || al.title || 'Album'),
-            subtitle: cleanText(al.artists?.primary?.map((a: any) => a.name).join(', ') || al.year || 'New Release'),
-            image: imgs[imgs.length - 1]?.url || 'https://via.placeholder.com/300',
-          };
-        });
+        return results.map((al: any) => ({
+          id: String(al.id),
+          title: cleanText(al.name || al.title || 'Album'),
+          subtitle: cleanText(al.artists?.primary?.map((a: any) => a.name).join(', ') || al.year || 'New Release'),
+          image: (al.image || [])[(al.image || []).length - 1]?.url || 'https://via.placeholder.com/300',
+        }));
       }
     } catch (e) {}
   }
@@ -175,20 +178,15 @@ export async function fetchAlbumSongs(albumId: string, fallbackTitle: string): P
       const json = await res.json();
       const songs = json?.data?.songs || [];
       if (Array.isArray(songs) && songs.length > 0) {
-        return songs.map((item: any) => {
-          const dl = item.downloadUrl || [];
-          const bestAudio = dl.find((d: any) => d.quality === '320kbps')?.url || dl[dl.length - 1]?.url || '';
-          const imgs = item.image || [];
-          return {
-            id: String(item.id),
-            title: cleanText(item.name || item.title),
-            artist: cleanText(item.artists?.primary?.map((a: any) => a.name).join(', ') || 'Artist'),
-            album: fallbackTitle,
-            image: imgs[imgs.length - 1]?.url || 'https://via.placeholder.com/300',
-            url: bestAudio.replace(/^http:\/\//i, 'https://'),
-            duration: Number(item.duration || 210),
-          };
-        }).filter((s) => s.url !== '');
+        return songs.map((item: any) => ({
+          id: String(item.id),
+          title: cleanText(item.name || item.title),
+          artist: cleanText(item.artists?.primary?.map((a: any) => a.name).join(', ') || 'Artist'),
+          album: fallbackTitle,
+          image: (item.image || [])[(item.image || []).length - 1]?.url || 'https://via.placeholder.com/300',
+          url: pickAudioByQuality(item.downloadUrl || [], '320kbps'),
+          duration: Number(item.duration || 210),
+        })).filter((s) => s.url !== '');
       }
     } catch (e) {}
   }
@@ -205,7 +203,7 @@ export async function fetchSongLyrics(title: string, artist: string): Promise<st
       if (json?.plainLyrics) return json.plainLyrics;
     }
   } catch (e) {}
-  return `♪ ${title}\nArtist: ${artist}\n\n(Live lyrics ei gan-tir jonno ekhono available noy, kintu apni high-quality audio enjoy korte paren!)`;
+  return `♪ ${title}\nArtist: ${artist}\n\n(Live lyrics ei gan-tir jonno ekhono available noy, kintu apni 320kbps HD audio enjoy korte paren!)`;
 }
 
 export async function fetchSpotifyPlaylistTracks(spotifyUrl: string, onProgress: (msg: string) => void): Promise<CustomPlaylist> {
@@ -213,7 +211,7 @@ export async function fetchSpotifyPlaylistTracks(spotifyUrl: string, onProgress:
   if (!match) throw new Error('Sothik Spotify Playlist URL paste korun');
   const playlistId = match[1];
 
-  onProgress('Spotify playlist link check kora hocche...');
+  onProgress('Spotify playlist check kora hocche...');
   let playlistName = 'Spotify Imported Playlist';
   let playlistCover = 'https://images.unsplash.com/photo-1514525253161-7a46d19cd819?w=300';
   let rawTracks: { title: string; artist: string }[] = [];
@@ -230,7 +228,7 @@ export async function fetchSpotifyPlaylistTracks(spotifyUrl: string, onProgress:
           playlistCover = meta.images?.[0]?.url || playlistCover;
           const total = Math.min(meta.tracks?.total || 0, 300);
           for (let offset = 0; offset < total; offset += 100) {
-            onProgress(`Spotify list fetch hocche (${offset}/${total})...`);
+            onProgress(`Fetching tracks (${offset}/${total})...`);
             const pageRes = await fetchWithTimeout(`https://api.spotify.com/v1/playlists/${playlistId}/tracks?limit=100&offset=${offset}&fields=items(track(name,artists(name)))`, { headers: { Authorization: `Bearer ${tokenJson.accessToken}` } }, 6000);
             if (!pageRes.ok) break;
             const pageJson = await pageRes.json();
@@ -257,7 +255,7 @@ export async function fetchSpotifyPlaylistTracks(spotifyUrl: string, onProgress:
   const matchedSongs: Song[] = [];
   for (let i = 0; i < rawTracks.length; i += 4) {
     const batch = rawTracks.slice(i, i + 4);
-    onProgress(`Adding (${matchedSongs.length} added / ${Math.min(i + 4, rawTracks.length)} of ${rawTracks.length})...`);
+    onProgress(`Syncing (${matchedSongs.length} added / ${Math.min(i + 4, rawTracks.length)} of ${rawTracks.length})...`);
     const results = await Promise.allSettled(batch.map((t) => searchTracksAPI(`${t.title} ${t.artist}`.trim(), 1)));
     for (const r of results) {
       if (r.status === 'fulfilled' && r.value.length > 0 && !matchedSongs.some((s) => s.id === r.value[0].id)) {
@@ -265,6 +263,6 @@ export async function fetchSpotifyPlaylistTracks(spotifyUrl: string, onProgress:
       }
     }
   }
-  if (matchedSongs.length === 0) throw new Error('Gan-gulo online library-te match kora jayni.');
+  if (matchedSongs.length === 0) throw new Error('Gan-gulo match kora jayni.');
   return { id: `sp_${playlistId}_${Date.now()}`, name: playlistName, cover: playlistCover, songs: matchedSongs };
 }
