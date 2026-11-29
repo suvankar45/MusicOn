@@ -82,6 +82,19 @@ export default function App() {
     }
   };
 
+  const seekToPosition = (seconds: number) => {
+    if (!currentSong) return;
+    try {
+      const total = status.duration || currentSong.duration || 210;
+      const clamped = Math.max(0, Math.min(seconds, total));
+      player.seekTo(clamped);
+    } catch (e) {}
+  };
+
+  const skipBy = (delta: number) => {
+    seekToPosition((status.currentTime || 0) + delta);
+  };
+
   const togglePlayPause = () => {
     if (!currentSong) return;
     try { status.playing ? player.pause() : player.play(); } catch (e) {}
@@ -95,6 +108,7 @@ export default function App() {
 
   const playPrevious = () => {
     if (!currentSong || queue.length === 0) return;
+    if ((status.currentTime || 0) > 4) return seekToPosition(0);
     const idx = queue.findIndex((s) => s.id === currentSong.id);
     playSong(queue[(idx - 1 + queue.length) % queue.length]);
   };
@@ -205,7 +219,7 @@ export default function App() {
         ))}
       </View>
 
-      <AppModals showFullPlayer={showFullPlayer} setShowFullPlayer={setShowFullPlayer} currentSong={currentSong} status={status} likedSongs={likedSongs} toggleLike={toggleLike} isShuffle={isShuffle} setIsShuffle={setIsShuffle} isRepeat={isRepeat} setIsRepeat={setIsRepeat} playPrevious={playPrevious} togglePlayPause={togglePlayPause} playNext={playNext} selectedPlaylist={selectedPlaylist} setSelectedPlaylist={setSelectedPlaylist} playSong={playSong} renderSongRow={renderSongRow} showSpotifyModal={showSpotifyModal} setShowSpotifyModal={setShowSpotifyModal} spotifyUrl={spotifyUrl} setSpotifyUrl={setSpotifyUrl} importingSpotify={importingSpotify} importProgress={importProgress} importSpotifyPlaylist={importSpotifyPlaylist} showEqualizer={showEqualizer} setShowEqualizer={setShowEqualizer} eqEnabled={eqEnabled} setEqEnabled={setEqEnabled} eqPreset={eqPreset} setEqPreset={setEqPreset} eqBands={eqBands} setEqBands={setEqBands} formatTime={formatTime} />
+      <AppModals showFullPlayer={showFullPlayer} setShowFullPlayer={setShowFullPlayer} currentSong={currentSong} status={status} likedSongs={likedSongs} toggleLike={toggleLike} isShuffle={isShuffle} setIsShuffle={setIsShuffle} isRepeat={isRepeat} setIsRepeat={setIsRepeat} playPrevious={playPrevious} togglePlayPause={togglePlayPause} playNext={playNext} seekToPosition={seekToPosition} skipBy={skipBy} selectedPlaylist={selectedPlaylist} setSelectedPlaylist={setSelectedPlaylist} playSong={playSong} renderSongRow={renderSongRow} showSpotifyModal={showSpotifyModal} setShowSpotifyModal={setShowSpotifyModal} spotifyUrl={spotifyUrl} setSpotifyUrl={setSpotifyUrl} importingSpotify={importingSpotify} importProgress={importProgress} importSpotifyPlaylist={importSpotifyPlaylist} showEqualizer={showEqualizer} setShowEqualizer={setShowEqualizer} eqEnabled={eqEnabled} setEqEnabled={setEqEnabled} eqPreset={eqPreset} setEqPreset={setEqPreset} eqBands={eqBands} setEqBands={setEqBands} formatTime={formatTime} />
     </SafeAreaView>
   );
 }
