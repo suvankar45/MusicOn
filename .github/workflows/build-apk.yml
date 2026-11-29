@@ -28,6 +28,7 @@ jobs:
 
       - name: Generate Neon Headphone App Logo
         run: |
+          pip install pillow
           mkdir -p assets
           python3 -c "
           from PIL import Image, ImageDraw
