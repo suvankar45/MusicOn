@@ -29,6 +29,7 @@ export default function App() {
 
   const [queue, setQueue] = useState<Song[]>([]);
   const [currentSong, setCurrentSong] = useState<Song | null>(null);
+  const [isPlaying, setIsPlaying] = useState(false);
   const [showFullPlayer, setShowFullPlayer] = useState(false);
   const [showQueueModal, setShowQueueModal] = useState(false);
   const [isShuffle, setIsShuffle] = useState(false);
@@ -37,8 +38,6 @@ export default function App() {
 
   const [showSpotifyModal, setShowSpotifyModal] = useState(false);
   const [spotifyUrl, setSpotifyUrl] = useState('');
-  const [importingSpotify, setImportingSpotify] = useState(false);
-  const [importProgress, setImportProgress] = useState('');
   const [selectedPlaylist, setSelectedPlaylist] = useState<CustomPlaylist | null>(null);
   const [songToAdd, setSongToAdd] = useState<Song | null>(null);
   const [showCreatePlaylist, setShowCreatePlaylist] = useState(false);
@@ -60,10 +59,17 @@ export default function App() {
   };
 
   useEffect(() => {
+    setIsPlaying(Boolean(status.playing));
+  }, [status.playing]);
+
+  useEffect(() => {
     if (status.didJustFinish && !autoNextLock.current) {
       autoNextLock.current = true;
-      if (isRepeat && currentSong) { try { player.seekTo(0); player.play(); } catch (e) {} }
-      else playNext();
+      if (isRepeat && currentSong) {
+        try { player.seekTo(0); player.play(); setIsPlaying(true); } catch (e) {}
+      } else {
+        playNext();
+      }
       setTimeout(() => { autoNextLock.current = false; }, 1200);
     }
   }, [status.didJustFinish]);
@@ -94,7 +100,7 @@ export default function App() {
 
   useEffect(() => {
     if (!sleepMinutes) return;
-    const t = setTimeout(() => { try { player.pause(); } catch (e) {} setSleepMinutes(null); Alert.alert('Sleep Timer', 'Playback stopped.'); }, sleepMinutes * 60000);
+    const t = setTimeout(() => { try { player.pause(); setIsPlaying(false); } catch (e) {} setSleepMinutes(null); Alert.alert('Sleep Timer', 'Playback stopped.'); }, sleepMinutes * 60000);
     return () => clearTimeout(t);
   }, [sleepMinutes]);
 
@@ -161,21 +167,38 @@ export default function App() {
     try {
       if (ctx?.length) setQueue(ctx);
       else if (!queue.some((s) => s.id === song.id)) setQueue((p) => [song, ...p]);
-      const src = downloads.find((d) => d.id === song.id)?.localUri || song.url;
-      if (!src) return Alert.alert('Error', 'Audio paoa jayni.');
+      const local = downloads.find((d) => d.id === song.id)?.localUri;
+      const uri = local || song.url;
+      if (!uri) return Alert.alert('Error', 'Audio stream paoa jayni.');
       setCurrentSong(song);
-      player.replace(src);
+      player.replace({ uri });
       player.play();
+      setIsPlaying(true);
       const hist = [song, ...historySongs.filter((h) => h.id !== song.id)].slice(0, 40);
       setHistorySongs(hist);
       AsyncStorage.setItem('@musicon_history', JSON.stringify(hist)).catch(() => {});
-    } catch (e) { Alert.alert('Error', 'Playback failed.'); }
+    } catch (e) {
+      setIsPlaying(false);
+      Alert.alert('Error', 'Gan-ti play kora jacche na.');
+    }
+  };
+
+  const togglePlayPause = () => {
+    if (!currentSong) return;
+    try {
+      if (isPlaying || player.playing) {
+        player.pause();
+        setIsPlaying(false);
+      } else {
+        player.play();
+        setIsPlaying(true);
+      }
+    } catch (e) {}
   };
 
   const playNext = () => currentSong && queue.length && playSong(queue[isShuffle ? Math.floor(Math.random() * queue.length) : (queue.findIndex((s) => s.id === currentSong.id) + 1) % queue.length], queue);
   const playPrevious = () => currentSong && queue.length && ((status.currentTime || 0) > 4 ? player.seekTo(0) : playSong(queue[(queue.findIndex((s) => s.id === currentSong.id) - 1 + queue.length) % queue.length], queue));
-  const togglePlayPause = () => currentSong && (status.playing ? player.pause() : player.play());
-  const seekToPosition = (s: number) => currentSong && player.seekTo(Math.max(0, Math.min(s, status.duration || 210)));
+  const seekToPosition = (s: number) => currentSong && player.seekTo(Math.max(0, Math.min(s, status.duration || currentSong.duration || 30)));
   const skipBy = (d: number) => seekToPosition((status.currentTime || 0) + d);
   const removeFromQueue = (id: string) => setQueue((p) => p.filter((s) => s.id !== id));
   const openLyrics = async (s: Song) => { setLyricsText('Loading...'); setLyricsText(await fetchSongLyrics(s.title, s.artist)); };
@@ -213,7 +236,7 @@ export default function App() {
     if (downloads.some((d) => d.id === s.id)) return;
     try {
       setDownloadingIds((p) => [...p, s.id]);
-      const res = await FileSystem.downloadAsync(s.url, `${FileSystem.documentDirectory}${s.id}.mp3`);
+      const res = await FileSystem.downloadAsync(s.url, `${FileSystem.documentDirectory}${s.id}.m4a`);
       const up = [{ ...s, localUri: res.uri }, ...downloads];
       setDownloads(up);
       await AsyncStorage.setItem('@musicon_downloads', JSON.stringify(up));
@@ -228,16 +251,11 @@ export default function App() {
     await AsyncStorage.setItem('@musicon_downloads', JSON.stringify(up));
   };
 
-  const importSpotifyPlaylist = async () => {
-    setShowSpotifyModal(false);
-    Alert.alert('Bulk Import', 'Notun playlist toiri korte "+ New" button use korun ebong ganer nam likhe "+" diye add korun.');
-  };
-
   const formatTime = (s: number) => (!s || isNaN(s) ? '0:00' : `${Math.floor(s / 60)}:${Math.floor(s % 60) < 10 ? '0' : ''}${Math.floor(s % 60)}`);
 
   const renderSongRow = (item: Song, ctx: Song[], off = false) => (
-    <TouchableOpacity key={item.id} style={[styles.songRow, currentSong?.id === item.id && styles.activeSongRow]} onPress={() => playSong(item, ctx)}>
-      <Image source={{ uri: item.image }} style={styles.rowArt} />
+    <TouchableOpacity key={`${item.id}_${item.title}`} style={[styles.songRow, currentSong?.id === item.id && styles.activeSongRow]} onPress={() => playSong(item, ctx)}>
+      <Image key={item.image} source={{ uri: item.image }} style={styles.rowArt} />
       <View style={{ flex: 1, marginLeft: 10 }}>
         <Text style={[styles.rowTitle, currentSong?.id === item.id && { color: '#C084FC' }]} numberOfLines={1}>{item.title}</Text>
         <Text style={styles.rowArtist} numberOfLines={1}>{item.artist}</Text>
@@ -250,7 +268,8 @@ export default function App() {
     </TouchableOpacity>
   );
 
-  const modalProps = { showFullPlayer, setShowFullPlayer, showQueueModal, setShowQueueModal, queue, removeFromQueue, currentSong, status, likedSongs, toggleLike, isShuffle, setIsShuffle, isRepeat, setIsRepeat, playPrevious, togglePlayPause, playNext, seekToPosition, skipBy, openLyrics, lyricsText, setLyricsText, startSimilarRadio, selectedPlaylist, setSelectedPlaylist, playSong, renderSongRow, showSpotifyModal, setShowSpotifyModal, spotifyUrl, setSpotifyUrl, importingSpotify, importProgress, importSpotifyPlaylist, showEqualizer, setShowEqualizer, eqEnabled, setEqEnabled, eqPreset, setEqPreset, eqBands, setEqBands, formatTime, customPlaylists, songToAdd, setSongToAdd, addSongToPlaylist, showCreatePlaylist, setShowCreatePlaylist, newPlaylistName, setNewPlaylistName, createNewPlaylist };
+  const effectiveStatus = { ...status, playing: isPlaying };
+  const modalProps = { showFullPlayer, setShowFullPlayer, showQueueModal, setShowQueueModal, queue, removeFromQueue, currentSong, status: effectiveStatus, likedSongs, toggleLike, isShuffle, setIsShuffle, isRepeat, setIsRepeat, playPrevious, togglePlayPause, playNext, seekToPosition, skipBy, openLyrics, lyricsText, setLyricsText, startSimilarRadio, selectedPlaylist, setSelectedPlaylist, playSong, renderSongRow, showSpotifyModal, setShowSpotifyModal, spotifyUrl, setSpotifyUrl, importingSpotify: false, importProgress: '', importSpotifyPlaylist: () => setShowSpotifyModal(false), showEqualizer, setShowEqualizer, eqEnabled, setEqEnabled, eqPreset, setEqPreset, eqBands, setEqBands, formatTime, customPlaylists, songToAdd, setSongToAdd, addSongToPlaylist, showCreatePlaylist, setShowCreatePlaylist, newPlaylistName, setNewPlaylistName, createNewPlaylist };
 
   return (
     <SafeAreaView style={styles.container}>
@@ -260,8 +279,8 @@ export default function App() {
       {activeTab === 'library' && <LibraryTab setShowSpotifyModal={setShowSpotifyModal} setShowCreatePlaylist={setShowCreatePlaylist} setSelectedPlaylist={setSelectedPlaylist} likedSongs={likedSongs} historySongs={historySongs} customPlaylists={customPlaylists} isAutoSyncing={false} onSyncNow={() => {}} syncedCount={0} />}
       {activeTab === 'downloads' && <DownloadsTab downloads={downloads} renderSongRow={renderSongRow} />}
       {activeTab === 'profile' && <ProfileTab setShowEqualizer={setShowEqualizer} eqPreset={eqPreset} setShowSpotifyModal={setShowSpotifyModal} sleepMinutes={sleepMinutes} setSleepMinutes={setSleepMinutes} audioQuality={audioQuality} setAudioQuality={setAudioQuality} />}
-      <PlayerBars currentSong={currentSong} status={status} togglePlayPause={togglePlayPause} setShowFullPlayer={setShowFullPlayer} setShowQueueModal={setShowQueueModal} activeTab={activeTab} navigateTo={navigateTo} />
+      <PlayerBars currentSong={currentSong} status={effectiveStatus} togglePlayPause={togglePlayPause} setShowFullPlayer={setShowFullPlayer} setShowQueueModal={setShowQueueModal} activeTab={activeTab} navigateTo={navigateTo} />
       <AppModals {...modalProps} />
     </SafeAreaView>
   );
-                      }
+}
