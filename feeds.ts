@@ -1,65 +1,59 @@
 import { AlbumItem, Song, searchAlbumsAPI, searchTracksAPI } from './api';
 
-const ALBUMS: Record<string, { title: string; query: string }[]> = {
+const CAT_QUERIES: Record<string, { title: string; query: string; limit: number }[]> = {
   All: [
-    { title: 'New & Upcoming Hindi Albums', query: 'New Bollywood Movie Albums' },
-    { title: 'New Bengali & South Albums', query: 'Latest Bengali Tamil Movie Albums' },
-  ],
-  Hindi: [{ title: 'Latest & Upcoming Hindi Albums', query: 'New Bollywood Movie Albums' }],
-  Bengali: [{ title: 'Latest & Upcoming Bengali Albums', query: 'New Bengali Movie Albums' }],
-  English: [{ title: 'New Global English Albums', query: 'New English Pop Albums' }],
-  Punjabi: [{ title: 'New Punjabi & Pakistani Albums', query: 'Latest Punjabi Albums' }],
-  South: [{ title: 'Latest South Movie Albums', query: 'New Tamil Telugu Movie Albums' }],
-  Bihari: [{ title: 'New Bhojpuri & Bihari Albums', query: 'Latest Bhojpuri Albums' }],
-  'Old Classics': [{ title: 'Golden Era Evergreen Albums', query: 'Kishore Kumar Lata Old Movie Albums' }],
-  Phonk: [{ title: 'Trending Phonk & Drift Albums', query: 'Brazilian Phonk Album' }],
-};
-
-const SONGS: Record<string, { title: string; query: string; limit: number }[]> = {
-  All: [
-    { title: 'Top 50 Trending Now', query: 'Trending Hindi English Hits', limit: 25 },
-    { title: 'New & Upcoming Releases', query: 'New Songs Arijit Pritam Anirudh', limit: 20 },
-    { title: 'Latest Bengali Hits', query: 'Latest Bengali Songs Arijit Anupam', limit: 15 },
-    { title: 'Golden Era Old Classics', query: 'Kishore Kumar Lata Hemanta Old Hits', limit: 15 },
-    { title: 'Punjabi & Pakistani Hits', query: 'Latest Punjabi Diljit Atif Coke Studio', limit: 15 },
-    { title: 'South Indian Blockbusters', query: 'Latest Tamil Telugu Anirudh Hits', limit: 15 },
-    { title: 'Bihari & Bhojpuri Trending', query: 'Latest Bhojpuri Pawan Khesari Hit Songs', limit: 15 },
-    { title: 'Trending Phonk & Bass', query: 'Brazilian Phonk Drift Bass', limit: 15 },
+    { title: 'Top 50 Popular This Month', query: 'Top Hits Electronic Pop', limit: 25 },
+    { title: 'Fresh New Releases', query: 'New Release Indie Pop', limit: 20 },
+    { title: 'Hindi & Desi Vibes', query: 'Hindi Bollywood Indie', limit: 15 },
+    { title: 'Bengali Indie & Folk', query: 'Bengali Bangla Music', limit: 15 },
+    { title: 'Punjabi & Bhangra Beats', query: 'Punjabi Bhangra', limit: 15 },
+    { title: 'Trending Phonk & Drift', query: 'Brazilian Phonk Drift', limit: 15 },
+    { title: 'Golden Era Retro Classics', query: 'Classic Retro Acoustic', limit: 15 },
   ],
   'Old Classics': [
-    { title: 'Hindi Golden Era (Kishore, Lata, Rafi)', query: 'Kishore Kumar Lata Mohammed Rafi Old Hits', limit: 25 },
-    { title: 'Bengali Swarnajug (Hemanta, Manna Dey)', query: 'Hemanta Mukherjee Manna Dey Old Classics', limit: 25 },
-    { title: 'English 70s, 80s & 90s Classics', query: '80s 90s English Classic Hits', limit: 20 },
+    { title: 'Retro Acoustic & Classics', query: 'Classic Acoustic Retro', limit: 25 },
+    { title: 'Evergreen Instrumental & Vocal', query: 'Evergreen Classic Ballad', limit: 20 },
   ],
-  Hindi: [{ title: 'Top 50 Latest Hindi', query: 'Latest Hindi Bollywood Hits', limit: 30 }],
-  Bengali: [{ title: 'Top 50 Latest Bengali', query: 'Latest Bengali Hit Songs', limit: 30 }],
-  English: [{ title: 'Top 50 Global English', query: 'Top Global English Pop Hits', limit: 30 }],
-  Punjabi: [{ title: 'Top 50 Punjabi & Pakistani', query: 'Latest Punjabi Diljit AP Dhillon Atif', limit: 30 }],
-  South: [{ title: 'Top 50 South Hits', query: 'Latest South Indian Hit Songs', limit: 30 }],
-  Bihari: [{ title: 'Top 50 Bihari & Bhojpuri', query: 'Top Bhojpuri Bihari Trending Songs', limit: 30 }],
-  Phonk: [{ title: 'Trending Phonk & Gym Bass', query: 'Phonk Aggressive Drift Gym Mix', limit: 30 }],
+  Hindi: [{ title: 'Top Hindi & Desi Tracks', query: 'Hindi Bollywood', limit: 30 }],
+  Bengali: [{ title: 'Top Bengali & Bangla Tracks', query: 'Bengali Bangla', limit: 30 }],
+  English: [{ title: 'Top 50 Global English Hits', query: 'Pop Rock Hits', limit: 30 }],
+  Punjabi: [{ title: 'Top Punjabi Beats', query: 'Punjabi Bhangra', limit: 30 }],
+  South: [{ title: 'South Indian Fusion & Beats', query: 'Tamil Telugu Fusion', limit: 30 }],
+  Bihari: [{ title: 'Folk & Desi Rhythms', query: 'Indian Folk Desi', limit: 30 }],
+  Phonk: [{ title: 'Trending Phonk & Gym Bass', query: 'Phonk Drift Bass', limit: 30 }],
 };
 
 export async function fetchCategoryData(
   cat: string,
-  onFastLoad?: (sections: { title: string; songs: Song[] }[]) => void
+  onFastLoad?: (sections: { title: string; songs: Song[] }[]) => void,
+  history: Song[] = []
 ) {
-  const sList = SONGS[cat] || SONGS.All;
-  const aList = ALBUMS[cat] || ALBUMS.All;
+  const list = CAT_QUERIES[cat] || CAT_QUERIES.All;
 
-  const first = await Promise.all(
-    sList.slice(0, 2).map(async (s) => ({ title: s.title, songs: await searchTracksAPI(s.query, s.limit) }))
-  );
-  const validFirst = first.filter((s) => s.songs.length > 0);
-  if (onFastLoad && validFirst.length > 0) onFastLoad(validFirst);
+  // Joytify-style Personalized Suggestions from Listening History
+  const topArtist = history[0]?.artist?.split(',')[0]?.trim();
+  const suggestQuery = topArtist ? topArtist : 'Trending Chill Pop';
+  const suggestTitle = topArtist ? `Suggested Based on ${topArtist}` : 'Quick Picks For You';
+
+  const [suggestedSongs, firstTwo] = await Promise.all([
+    searchTracksAPI(suggestQuery, 12, 'all'),
+    Promise.all(list.slice(0, 2).map(async (s) => ({ title: s.title, songs: await searchTracksAPI(s.query, s.limit) }))),
+  ]);
+
+  const initialSections = [
+    ...(suggestedSongs.length > 0 ? [{ title: suggestTitle, songs: suggestedSongs }] : []),
+    ...firstTwo.filter((s) => s.songs.length > 0),
+  ];
+
+  if (onFastLoad && initialSections.length > 0) onFastLoad(initialSections);
 
   const [albums, rest] = await Promise.all([
-    Promise.all(aList.map(async (a) => ({ title: a.title, albums: await searchAlbumsAPI(a.query, 10) }))),
-    Promise.all(sList.slice(2).map(async (s) => ({ title: s.title, songs: await searchTracksAPI(s.query, s.limit) }))),
+    searchAlbumsAPI(cat === 'All' ? 'Featured Album' : cat, 10),
+    Promise.all(list.slice(2).map(async (s) => ({ title: s.title, songs: await searchTracksAPI(s.query, s.limit) }))),
   ]);
 
   return {
-    albums: albums.filter((a) => a.albums.length > 0),
-    sections: [...validFirst, ...rest.filter((s) => s.songs.length > 0)],
+    albums: albums.length > 0 ? [{ title: 'Featured Albums & Collections', albums }] : [],
+    sections: [...initialSections, ...rest.filter((s) => s.songs.length > 0)],
   };
 }
