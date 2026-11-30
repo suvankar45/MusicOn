@@ -6,7 +6,7 @@ import AsyncStorage from '@react-native-async-storage/async-storage';
 import { Ionicons } from '@expo/vector-icons';
 import { styles } from './styles';
 import { AppModals } from './Modals';
-import { Song, AlbumItem, CustomPlaylist, searchTracksAPI, fetchAlbumSongs, getSearchSuggestions, fetchSongLyrics, fetchSpotifyPlaylistTracks } from './api';
+import { Song, AlbumItem, CustomPlaylist, searchTracksAPI, fetchAlbumSongs, getSearchSuggestions, fetchSongLyrics } from './api';
 import { fetchCategoryData } from './feeds';
 import { HomeTab, SearchTab, LibraryTab, DownloadsTab, ProfileTab, PlayerBars } from './Screens';
 
@@ -23,8 +23,6 @@ export default function App() {
   const [likedSongs, setLikedSongs] = useState<Song[]>([]);
   const [historySongs, setHistorySongs] = useState<Song[]>([]);
   const [customPlaylists, setCustomPlaylists] = useState<CustomPlaylist[]>([]);
-  const [syncedUrls, setSyncedUrls] = useState<string[]>([]);
-  const [isAutoSyncing, setIsAutoSyncing] = useState(false);
   const [downloads, setDownloads] = useState<Song[]>([]);
   const [loading, setLoading] = useState(false);
   const [downloadingIds, setDownloadingIds] = useState<string[]>([]);
@@ -85,14 +83,14 @@ export default function App() {
         const last = navStack[navStack.length - 1];
         setNavStack((p) => p.slice(0, -1));
         setActiveTab(last.tab);
-        if (last.cat !== homeCategory) loadCategoryFeed(last.cat, false);
+        if (last.cat !== homeCategory) loadCategoryFeed(last.cat, false, historySongs);
         return true;
       }
       if (activeTab !== 'home') { setActiveTab('home'); return true; }
       return false;
     });
     return () => sub.remove();
-  }, [lyricsText, showQueueModal, showCreatePlaylist, songToAdd, showSpotifyModal, showEqualizer, showFullPlayer, selectedPlaylist, activeTab, searchResults, navStack, homeCategory]);
+  }, [lyricsText, showQueueModal, showCreatePlaylist, songToAdd, showSpotifyModal, showEqualizer, showFullPlayer, selectedPlaylist, activeTab, searchResults, navStack, homeCategory, historySongs]);
 
   useEffect(() => {
     if (!sleepMinutes) return;
@@ -100,48 +98,24 @@ export default function App() {
     return () => clearTimeout(t);
   }, [sleepMinutes]);
 
-  const runAutoSync = async (urls: string[], pls: CustomPlaylist[]) => {
-    if (!urls.length) return;
-    setIsAutoSyncing(true);
-    try {
-      let list = [...pls];
-      for (const u of urls) {
-        const fresh = await fetchSpotifyPlaylistTracks(u, () => {});
-        const idx = list.findIndex((p) => p.name === fresh.name);
-        if (idx >= 0) {
-          const merged = [...list[idx].songs];
-          fresh.songs.forEach((s) => { if (!merged.some((m) => m.id === s.id)) merged.push(s); });
-          list[idx] = { ...list[idx], songs: merged, cover: fresh.cover };
-        } else list = [fresh, ...list];
-      }
-      setCustomPlaylists(list);
-      await AsyncStorage.setItem('@musicon_playlists', JSON.stringify(list));
-    } catch (e) {}
-    setIsAutoSyncing(false);
-  };
-
   useEffect(() => {
     setAudioModeAsync({ playsInSilentMode: true, shouldPlayInBackground: true }).catch(() => {});
     (async () => {
       try {
-        const [l, d, p, h, u] = await Promise.all([
+        const [l, d, p, h] = await Promise.all([
           AsyncStorage.getItem('@musicon_likes'),
           AsyncStorage.getItem('@musicon_downloads'),
           AsyncStorage.getItem('@musicon_playlists'),
           AsyncStorage.getItem('@musicon_history'),
-          AsyncStorage.getItem('@musicon_sync_urls'),
         ]);
-        const pp = p ? JSON.parse(p) : [];
-        const pu = u ? JSON.parse(u) : [];
+        const hist = h ? JSON.parse(h) : [];
         if (l) setLikedSongs(JSON.parse(l));
         if (d) setDownloads(JSON.parse(d));
-        if (p) setCustomPlaylists(pp);
-        if (h) setHistorySongs(JSON.parse(h));
-        if (u) setSyncedUrls(pu);
-        if (pu.length) runAutoSync(pu, pp);
-      } catch (e) {}
+        if (p) setCustomPlaylists(JSON.parse(p));
+        if (h) setHistorySongs(hist);
+        loadCategoryFeed('All', false, hist);
+      } catch (e) { loadCategoryFeed('All', false, []); }
     })();
-    loadCategoryFeed('All', false);
   }, []);
 
   useEffect(() => {
@@ -150,7 +124,7 @@ export default function App() {
     return () => clearTimeout(t);
   }, [searchQuery]);
 
-  const loadCategoryFeed = async (cat: string, push = true) => {
+  const loadCategoryFeed = async (cat: string, push = true, hist = historySongs) => {
     if (push && cat !== homeCategory) setNavStack((p) => [...p.slice(-15), { tab: 'home', cat: homeCategory }]);
     setHomeCategory(cat);
     setLoading(true);
@@ -158,7 +132,7 @@ export default function App() {
       setHomeSections(secs);
       if (secs.length) setQueue((q) => (q.length ? q : secs[0].songs));
       setLoading(false);
-    });
+    }, hist);
     setHomeAlbums(data.albums);
     setHomeSections(data.sections);
     if (data.sections.length) setQueue((q) => (q.length ? q : data.sections[0].songs));
@@ -206,7 +180,7 @@ export default function App() {
   const removeFromQueue = (id: string) => setQueue((p) => p.filter((s) => s.id !== id));
   const openLyrics = async (s: Song) => { setLyricsText('Loading...'); setLyricsText(await fetchSongLyrics(s.title, s.artist)); };
   const startSimilarRadio = async (s: Song) => {
-    const sim = await searchTracksAPI(`${s.artist.split(',')[0]} hits`, 20, 'all', audioQuality);
+    const sim = await searchTracksAPI(`${s.artist.split(',')[0]}`, 20, 'all', audioQuality);
     if (sim.length) { setQueue([s, ...sim.filter((x) => x.id !== s.id)]); Alert.alert('Radio', 'Similar songs added to queue!'); }
   };
 
@@ -255,19 +229,8 @@ export default function App() {
   };
 
   const importSpotifyPlaylist = async () => {
-    setImportingSpotify(true);
-    try {
-      const u = spotifyUrl.trim();
-      const pl = await fetchSpotifyPlaylistTracks(u, setImportProgress);
-      const up = [pl, ...customPlaylists.filter((p) => p.name !== pl.name)];
-      setCustomPlaylists(up);
-      await AsyncStorage.setItem('@musicon_playlists', JSON.stringify(up));
-      if (!syncedUrls.includes(u)) { const nu = [u, ...syncedUrls]; setSyncedUrls(nu); await AsyncStorage.setItem('@musicon_sync_urls', JSON.stringify(nu)); }
-      setShowSpotifyModal(false);
-      setSpotifyUrl('');
-      Alert.alert('Synced!', `${pl.songs.length} songs imported!`);
-    } catch (e: any) { Alert.alert('Error', e.message || 'Failed'); }
-    finally { setImportingSpotify(false); setImportProgress(''); }
+    setShowSpotifyModal(false);
+    Alert.alert('Bulk Import', 'Notun playlist toiri korte "+ New" button use korun ebong ganer nam likhe "+" diye add korun.');
   };
 
   const formatTime = (s: number) => (!s || isNaN(s) ? '0:00' : `${Math.floor(s / 60)}:${Math.floor(s % 60) < 10 ? '0' : ''}${Math.floor(s % 60)}`);
@@ -294,11 +257,11 @@ export default function App() {
       <StatusBar barStyle="light-content" backgroundColor="#0B0714" />
       {activeTab === 'home' && <HomeTab setActiveTab={navigateTo} setShowSpotifyModal={setShowSpotifyModal} homeCategory={homeCategory} loadCategoryFeed={loadCategoryFeed} homeAlbums={homeAlbums} openAlbum={openAlbum} homeSections={homeSections} playSong={playSong} loading={loading} renderSongRow={renderSongRow} handleSearch={(q: string) => { navigateTo('search'); handleSearch(q, 'all'); }} />}
       {activeTab === 'search' && <SearchTab searchQuery={searchQuery} setSearchQuery={setSearchQuery} suggestions={suggestions} playSong={playSong} searchFilter={searchFilter} setSearchFilter={setSearchFilter} handleSearch={handleSearch} loading={loading} searchResults={searchResults} renderSongRow={renderSongRow} />}
-      {activeTab === 'library' && <LibraryTab setShowSpotifyModal={setShowSpotifyModal} setShowCreatePlaylist={setShowCreatePlaylist} setSelectedPlaylist={setSelectedPlaylist} likedSongs={likedSongs} historySongs={historySongs} customPlaylists={customPlaylists} isAutoSyncing={isAutoSyncing} onSyncNow={() => runAutoSync(syncedUrls, customPlaylists)} syncedCount={syncedUrls.length} />}
+      {activeTab === 'library' && <LibraryTab setShowSpotifyModal={setShowSpotifyModal} setShowCreatePlaylist={setShowCreatePlaylist} setSelectedPlaylist={setSelectedPlaylist} likedSongs={likedSongs} historySongs={historySongs} customPlaylists={customPlaylists} isAutoSyncing={false} onSyncNow={() => {}} syncedCount={0} />}
       {activeTab === 'downloads' && <DownloadsTab downloads={downloads} renderSongRow={renderSongRow} />}
       {activeTab === 'profile' && <ProfileTab setShowEqualizer={setShowEqualizer} eqPreset={eqPreset} setShowSpotifyModal={setShowSpotifyModal} sleepMinutes={sleepMinutes} setSleepMinutes={setSleepMinutes} audioQuality={audioQuality} setAudioQuality={setAudioQuality} />}
       <PlayerBars currentSong={currentSong} status={status} togglePlayPause={togglePlayPause} setShowFullPlayer={setShowFullPlayer} setShowQueueModal={setShowQueueModal} activeTab={activeTab} navigateTo={navigateTo} />
       <AppModals {...modalProps} />
     </SafeAreaView>
   );
-      }
+                      }
